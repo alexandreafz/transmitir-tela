@@ -37,7 +37,9 @@ int main(int argc, char **argv)
                              QStringLiteral("ip"));
     QCommandLineOption oEspelhar({QStringLiteral("espelhar"), QStringLiteral("mirror")}, T("Com --transmitir: espelha a tela principal em vez de criar uma tela nova."));
     QCommandLineOption oSegundos({QStringLiteral("segundos"), QStringLiteral("seconds")}, T("Com --transmitir: encerra depois de N segundos."), QStringLiteral("n"));
-    cli.addOptions({oJanela, oHost, oEspelhar, oSegundos});
+    QCommandLineOption oAtraso({QStringLiteral("atraso"), QStringLiteral("delay")}, T("Com --transmitir: atraso de reprodução pedido à TV, em ms."), QStringLiteral("ms"));
+    QCommandLineOption oFps({QStringLiteral("qps"), QStringLiteral("fps")}, T("Com --transmitir: quadros por segundo."), QStringLiteral("n"));
+    cli.addOptions({oJanela, oHost, oEspelhar, oSegundos, oAtraso, oFps});
     sobre.setupCommandLine(&cli);
     cli.process(app);
     sobre.processCommandLine(&cli);
@@ -51,6 +53,10 @@ int main(int argc, char **argv)
         a.nome = a.host;
         OpcoesTransmissao o = Preferencias::carregar().opcoes;
         o.monitorVirtual = !cli.isSet(oEspelhar);
+        if (cli.isSet(oAtraso))
+            o.atrasoMs = cli.value(oAtraso).toInt();
+        if (cli.isSet(oFps))
+            o.quadrosPorSegundo = cli.value(oFps).toInt();
         QObject::connect(t, &Transmissao::estadoMudou, &app, [&app, t](Transmissao::Estado e) {
             qInfo().noquote() << t->resumo().section(QLatin1Char('\n'), 0, 0);
             if (e == Transmissao::Estado::Parada)

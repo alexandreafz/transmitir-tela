@@ -234,7 +234,7 @@ QWidget *Janela::criarAbaConfig()
     m_bitrate->setSuffix(QStringLiteral(" Mbit/s"));
     fVideo->addRow(T("Taxa máxima (Cast):"), m_bitrate);
     m_atraso = new QSpinBox;
-    m_atraso->setRange(80, 1000);
+    m_atraso->setRange(40, 1000);
     m_atraso->setSingleStep(10);
     m_atraso->setSuffix(QStringLiteral(" ms"));
     m_atraso->setToolTip(T("Folga que a TV guarda antes de mostrar. Menos = responde mais rápido; mais = aguenta melhor um Wi-Fi ruim."));
@@ -342,6 +342,14 @@ QWidget *Janela::criarAbaAjuda()
         "<li>Se a conexão cair, o programa reconecta sozinho, mantendo a tela e o arranjo.</li>"
         "<li>Pacotes de vídeo perdidos no Wi-Fi são reenviados quando a TV pede.</li>"
         "<li>Dica: use o Wi-Fi de 5 GHz e deixe o roteador perto da TV.</li>"
+        "</ul>"
+        "<h3>Para diminuir o atraso</h3>"
+        "<ul>"
+        "<li>Ligue o <b>Modo jogo</b> (Game mode) na TV: ele desliga o processamento de imagem, que atrasa de 50 a 150 ms.</li>"
+        "<li>Use 60 quadros por segundo e o menor <i>Atraso na TV</i> que não engasgue (40 a 80 ms).</li>"
+        "<li>Desligue a economia de energia do Wi-Fi do computador: <code>sudo iw dev &lt;placa&gt; set power_save off</code> (vale até reiniciar). "
+        "Para sempre: <code>nmcli connection modify &lt;rede&gt; 802-11-wireless.powersave 2</code> e reconecte.</li>"
+        "<li>Ligue a TV no roteador por cabo, se der.</li>"
         "</ul>"
         "<h3>Firewall (ufw): o que liberar</h3>"
         "<p><b>Google Cast: nada.</b> É o computador que abre as conexões com a TV (TCP 8009 e UDP); "

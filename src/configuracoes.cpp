@@ -25,6 +25,12 @@ Preferencias Preferencias::carregar()
     o.resolucao = s.value(QStringLiteral("tela/resolucao"), o.resolucao).toSize();
     o.escala = s.value(QStringLiteral("tela/escala"), o.escala).toReal();
     o.quadrosPorSegundo = s.value(QStringLiteral("video/fps"), o.quadrosPorSegundo).toInt();
+    // 0.1.0 gravava os padrões antigos (30 qps, 150 ms) mesmo sem o usuário mexer.
+    if (s.value(QStringLiteral("versaoConfig")).toInt() < 2) {
+        s.remove(QStringLiteral("video/fps"));
+        s.remove(QStringLiteral("video/atraso"));
+        o.quadrosPorSegundo = OpcoesTransmissao().quadrosPorSegundo;
+    }
     o.qualidade = s.value(QStringLiteral("video/qualidade"), o.qualidade).toInt();
     o.bitrateMaximo = s.value(QStringLiteral("video/bitrate"), o.bitrateMaximo).toInt();
     o.atrasoMs = s.value(QStringLiteral("video/atraso"), o.atrasoMs).toInt();
@@ -47,6 +53,7 @@ void Preferencias::salvar() const
 {
     QSettings s = abrir();
     const OpcoesTransmissao &o = opcoes;
+    s.setValue(QStringLiteral("versaoConfig"), 2);
     s.setValue(QStringLiteral("tela/virtual"), o.monitorVirtual);
     s.setValue(QStringLiteral("tela/espelhada"), o.telaEspelhada);
     s.setValue(QStringLiteral("tela/resolucao"), o.resolucao);

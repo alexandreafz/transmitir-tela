@@ -32,7 +32,7 @@ struct ParametrosCast {
     QSize resolucao{1920, 1080};
     int quadrosPorSegundo = 30;
     int bitrateMaximo = 8'000'000;
-    int atrasoMs = 150; // atraso de reprodução pedido ao receptor
+    int atrasoMs = 60; // atraso de reprodução pedido ao receptor
     bool audio = false;
 };
 

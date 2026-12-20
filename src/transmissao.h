@@ -47,10 +47,10 @@ struct OpcoesTransmissao {
     QString telaEspelhada;       // nome do QScreen (modo espelho)
     QSize resolucao{1920, 1080};
     qreal escala = 1.0;
-    int quadrosPorSegundo = 30;
+    int quadrosPorSegundo = 60;
     int qualidade = 70;          // 0-100
     int bitrateMaximo = 10'000'000;
-    int atrasoMs = 150;
+    int atrasoMs = 60;  // folga de reprodução na TV (o Mi Box aceita até 40)
     bool audio = true;           // criar a saída de som "TV: ..."
     bool audioPadrao = true;     // e torná-la a saída padrão enquanto transmite
     bool impedirSuspensao = true;
