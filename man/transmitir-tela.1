@@ -1,0 +1,67 @@
+.TH TRANSMITIR-TELA 1 "December 2026" "transmitir-tela 0.1.0" "User Commands"
+.SH NAME
+transmitir-tela \- cast the KDE Plasma screen to TVs over Wi-Fi (Google Cast and Miracast)
+.SH SYNOPSIS
+.B transmitir-tela
+[\fB\-\-window\fR]
+.br
+.B transmitir-tela
+\fB\-\-cast\fR \fIip\fR [\fB\-\-mirror\fR] [\fB\-\-seconds\fR \fIn\fR]
+.SH DESCRIPTION
+.B transmitir-tela
+("Cast Screen") lives in the Plasma system tray and sends the screen to a TV.
+By default KWin creates a new virtual screen for the TV, which shows up in
+System Settings \(-> Display Configuration like a monitor plugged in with HDMI
+(extend, mirror, position and scale; Plasma remembers the arrangement).
+A "TV: ..." sound output is created as well, so the sound goes to the TV too.
+.PP
+Google Cast devices (Chromecast, Android TV, Google TV) use the Cast Streaming
+mirroring protocol. Samsung, LG and other TVs use Miracast (Wi-Fi Display over
+Wi-Fi Direct, through NetworkManager).
+.PP
+While casting the screen saver, lock and sleep are inhibited, and the program
+reconnects by itself if the connection drops.
+.SH OPTIONS
+.TP
+.BR \-\-window ", " \-\-janela
+Open the window even if "start hidden in tray" is set.
+.TP
+.BR \-\-cast ", " \-\-transmitir " " \fIip\fR
+Cast straight to the Google Cast device at \fIip\fR, without the tray.
+.TP
+.BR \-\-mirror ", " \-\-espelhar
+With \-\-cast: mirror the main screen instead of creating a new one.
+.TP
+.BR \-\-seconds ", " \-\-segundos " " \fIn\fR
+With \-\-cast: stop after \fIn\fR seconds.
+.TP
+.BR \-h ", " \-\-help
+Show the help.
+.TP
+.BR \-v ", " \-\-version
+Show the version.
+.SH FIREWALL
+Google Cast needs no open port. Miracast needs:
+.PP
+.nf
+sudo ufw allow 7236/tcp
+sudo ufw allow 67/udp
+sudo ufw allow 53/udp
+.fi
+.SH ENVIRONMENT
+.TP
+.B TRANSMITIR_IDIOMA
+pt or en: force the interface language.
+.TP
+.B TRANSMITIR_DEBUG
+Print the Cast and RTSP messages.
+.SH FILES
+.TP
+.I ~/.config/transmitir-tela/transmitir-tela.conf
+Settings.
+.SH AUTHOR
+Made by Alexandre Ferreira \(em https://github.com/alexandreafz/alexandreafz
+.SH LICENSE
+GNU GPL version 3 or later.
+.SH SEE ALSO
+https://github.com/alexandreafz/transmitir-tela

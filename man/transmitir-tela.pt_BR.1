@@ -1,0 +1,68 @@
+.TH TRANSMITIR-TELA 1 "dezembro de 2026" "transmitir-tela 0.1.0" "Comandos do usuário"
+.SH NOME
+transmitir-tela \- transmite a tela do KDE Plasma para TVs pelo Wi-Fi (Google Cast e Miracast)
+.SH SINOPSE
+.B transmitir-tela
+[\fB\-\-janela\fR]
+.br
+.B transmitir-tela
+\fB\-\-transmitir\fR \fIip\fR [\fB\-\-espelhar\fR] [\fB\-\-segundos\fR \fIn\fR]
+.SH DESCRIÇÃO
+O
+.B transmitir-tela
+fica na bandeja do Plasma e manda a tela para uma TV. Por padrão o KWin cria
+uma tela virtual nova para a TV, que aparece em Configurações do sistema \(->
+Telas como um monitor ligado por HDMI (estender, espelhar, posicionar e mudar a
+escala; o Plasma lembra o arranjo). Também é criada a saída de som "TV: ...",
+para o som ir junto.
+.PP
+Aparelhos Google Cast (Chromecast, Android TV, Google TV) usam o protocolo de
+espelhamento Cast Streaming. TVs Samsung, LG e outras usam Miracast (Wi-Fi
+Display pelo Wi-Fi Direct, via NetworkManager).
+.PP
+Enquanto transmite, descanso de tela, bloqueio e suspensão ficam impedidos, e
+o programa reconecta sozinho se a conexão cair.
+.SH OPÇÕES
+.TP
+.BR \-\-janela ", " \-\-window
+Abre a janela mesmo com "iniciar oculto na bandeja".
+.TP
+.BR \-\-transmitir ", " \-\-cast " " \fIip\fR
+Transmite direto para o aparelho Google Cast em \fIip\fR, sem bandeja.
+.TP
+.BR \-\-espelhar ", " \-\-mirror
+Com \-\-transmitir: espelha a tela principal em vez de criar uma tela nova.
+.TP
+.BR \-\-segundos ", " \-\-seconds " " \fIn\fR
+Com \-\-transmitir: encerra depois de \fIn\fR segundos.
+.TP
+.BR \-h ", " \-\-help
+Mostra a ajuda.
+.TP
+.BR \-v ", " \-\-version
+Mostra a versão.
+.SH FIREWALL
+O Google Cast não precisa de porta liberada. O Miracast precisa de:
+.PP
+.nf
+sudo ufw allow 7236/tcp
+sudo ufw allow 67/udp
+sudo ufw allow 53/udp
+.fi
+.SH AMBIENTE
+.TP
+.B TRANSMITIR_IDIOMA
+pt ou en: força o idioma da interface.
+.TP
+.B TRANSMITIR_DEBUG
+Mostra as mensagens do Cast e do RTSP.
+.SH ARQUIVOS
+.TP
+.I ~/.config/transmitir-tela/transmitir-tela.conf
+Configurações.
+.SH AUTOR
+Feito por Alexandre Ferreira \(em https://github.com/alexandreafz/alexandreafz
+.SH LICENÇA
+GNU GPL versão 3 ou posterior.
+.SH VEJA TAMBÉM
+https://github.com/alexandreafz/transmitir-tela

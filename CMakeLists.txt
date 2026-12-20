@@ -39,3 +39,5 @@ install(FILES packaging/br.alexandre.transmitir-tela.desktop DESTINATION share/a
 
 install(FILES packaging/transmitir-tela.notifyrc DESTINATION share/knotifications6)
 install(FILES resources/transmitir-tela.svg DESTINATION share/icons/hicolor/scalable/apps)
+install(FILES man/transmitir-tela.1 DESTINATION share/man/man1)
+install(FILES man/transmitir-tela.pt_BR.1 DESTINATION share/man/pt_BR/man1 RENAME transmitir-tela.1)
