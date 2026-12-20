@@ -1,9 +1,11 @@
 // transmissao.cpp - ver transmissao.h
 #include "transmissao.h"
+#include "registro.h"
 
 #include <QDBusConnection>
 #include <QDBusInterface>
 #include <QDBusReply>
+#include <QFile>
 #include <QGuiApplication>
 #include <QRegularExpression>
 #include <QScreen>
@@ -54,6 +56,8 @@ void Transmissao::mudar(Estado e)
     if (m_estado == e)
         return;
     m_estado = e;
+    static const char *nomes[] = {"parada", "conectando", "transmitindo", "reconectando"};
+    Registro::escrever(QStringLiteral("estado: %1 (%2)").arg(QLatin1String(nomes[int(e)]), m_aparelho.nome));
     Q_EMIT estadoMudou(e);
 }
 
@@ -164,11 +168,17 @@ void Transmissao::aoCastPronto()
         m_opus = std::make_unique<CodificadorOpus>();
     m_emissor->setTaxaEnvio(qMax<qint64>(qint64(m_opcoes.bitrateMaximo) * 3, 40'000'000));
     connect(m_emissor.get(), &EmissorRtp::pedidoQuadroChave, this, [this](int fluxo) {
+        Registro::escrever(QStringLiteral("TV pediu quadro-chave (fluxo %1)").arg(fluxo));
         if (fluxo == m_fluxoVideo && m_codificador)
             m_codificador->pedirQuadroChave();
     });
     m_ultimasConfirmacoes = 0;
     m_segundosSemConfirmacao = 0;
+    m_segundosRegistro = 0;
+    m_regAnt = {};
+    Registro::escrever(QStringLiteral("sessão Cast pronta: %1:%2, atraso pedido %3 ms, %4 qps, áudio %5")
+                           .arg(m_sessao->host()).arg(m_sessao->portaUdp()).arg(m_opcoes.atrasoMs)
+                           .arg(m_opcoes.quadrosPorSegundo).arg(m_fluxoAudio >= 0 ? QStringLiteral("sim") : QStringLiteral("não")));
     m_vigia.start();
     comecouTransmitir();
 }
@@ -282,6 +292,8 @@ void Transmissao::aoSessaoCaiu(const QString &motivo, bool podeReconectar)
     if (m_estado == Estado::Parada)
         return;
     m_vigia.stop();
+    Registro::escrever(QStringLiteral("caiu: %1 | %2%3").arg(motivo, resumoEstatisticas(),
+                                                            podeReconectar ? QString() : QStringLiteral(" | sem reconexão")));
     m_emissor.reset();
     m_ts.reset();
     const bool nuncaConectou = m_estado == Estado::Conectando;
@@ -302,17 +314,52 @@ void Transmissao::aoSessaoCaiu(const QString &motivo, bool podeReconectar)
     QTimer::singleShot(0, this, &Transmissao::parar);
 }
 
+QString Transmissao::wifi()
+{
+    // /proc/net/wireless: interface, status, qualidade, sinal (dBm), ruído...
+    QFile f(QStringLiteral("/proc/net/wireless"));
+    if (!f.open(QIODevice::ReadOnly))
+        return QStringLiteral("wifi ?");
+    const auto linhas = f.readAll().split('\n');
+    for (const QByteArray &l : linhas) {
+        const auto c = l.simplified().split(' ');
+        if (c.size() >= 4 && c[0].endsWith(':'))
+            return QStringLiteral("wifi %1 sinal %2 dBm").arg(QString::fromLatin1(c[0].chopped(1)), QString::fromLatin1(c[3]).remove(u'.'));
+    }
+    return QStringLiteral("wifi ?");
+}
+
+QString Transmissao::resumoEstatisticas()
+{
+    if (!m_emissor)
+        return QStringLiteral("sem emissor");
+    const auto e = m_emissor->estatisticas();
+    const QString r = QStringLiteral("quadros %1 (+%2) pacotes %3 reenvios +%4 confirmações +%5 pedidos-chave +%6 atraso TV %7 ms | %8")
+                          .arg(e.quadros).arg(e.quadros - m_regAnt.quadros).arg(e.pacotes)
+                          .arg(e.reenvios - m_regAnt.reenvios).arg(e.confirmacoes - m_regAnt.confirmacoes)
+                          .arg(e.pedidosChave - m_regAnt.pedidosChave).arg(e.atrasoReceptorMs).arg(wifi());
+    m_regAnt = e;
+    return r;
+}
+
 void Transmissao::vigiar()
 {
     if (m_estado != Estado::Transmitindo || !m_emissor)
         return;
     const auto est = m_emissor->estatisticas();
+    if (++m_segundosRegistro >= 10) {
+        m_segundosRegistro = 0;
+        Registro::escrever(resumoEstatisticas());
+    }
     const bool enviouQuadros = est.quadros != m_quadrosAntes;
     m_quadrosAntes = est.quadros;
     if (est.confirmacoes != m_ultimasConfirmacoes) {
         m_ultimasConfirmacoes = est.confirmacoes;
         m_segundosSemConfirmacao = 0;
-    } else if (enviouQuadros && ++m_segundosSemConfirmacao >= 6) {
+    } else if (enviouQuadros && ++m_segundosSemConfirmacao >= 2) {
+        Registro::escrever(QStringLiteral("TV sem confirmar quadros há %1 s | %2").arg(m_segundosSemConfirmacao).arg(wifi()));
+    }
+    if (m_segundosSemConfirmacao >= 6) {
         // Mandando vídeo e o receptor calado há 6 s: conexão morta.
         m_segundosSemConfirmacao = 0;
         if (m_sessao)

@@ -14,6 +14,8 @@
 //  * pacotes perdidos são reenviados quando o receptor pede (ver emissorrtp.h).
 #pragma once
 
+#include "emissorrtp.h"
+
 #include <QHostAddress>
 #include <QObject>
 #include <QPointer>
@@ -23,7 +25,6 @@
 
 class MonitorVirtual;
 class Codificador;
-class EmissorRtp;
 class SessaoCast;
 class AudioTv;
 class CodificadorOpus;
@@ -96,6 +97,8 @@ private:
     void aoAudio(const QByteArray &pcm, qint64 instanteUs);
     void inibir(bool sim);
     void vigiar();
+    QString resumoEstatisticas();
+    static QString wifi();
     QSize tamanhoEspelho() const;
 
     Estado m_estado = Estado::Parada;
@@ -123,6 +126,8 @@ private:
     quint64 m_ultimasConfirmacoes = 0;
     quint64 m_quadrosAntes = 0;
     int m_segundosSemConfirmacao = 0;
+    int m_segundosRegistro = 0;
+    EmissorRtp::Estatisticas m_regAnt;
     uint m_cookieTela = 0;
     uint m_cookieEnergia = 0;
 };

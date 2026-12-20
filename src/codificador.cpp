@@ -1,5 +1,6 @@
 // codificador.cpp - ver codificador.h
 #include "codificador.h"
+#include "registro.h"
 
 #include <KPipeWire/PipeWireEncodedStream>
 #include <QDateTime>
@@ -41,6 +42,7 @@ void Codificador::criar()
             });
     }
     m_esperandoChave = true;
+    Registro::escrever(QStringLiteral("codificador: %1").arg(m_fluxo ? QStringLiteral("reiniciado") : QStringLiteral("iniciado")));
     m_fluxo = std::make_unique<PipeWireEncodedStream>();
     m_fluxo->setNodeId(m_no);
     m_fluxo->setMaxFramerate(quint32(m_fps), 1);

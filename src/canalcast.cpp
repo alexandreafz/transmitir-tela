@@ -1,5 +1,6 @@
 // canalcast.cpp - ver canalcast.h
 #include "canalcast.h"
+#include "registro.h"
 
 #include <QJsonDocument>
 #include <QSslConfiguration>
@@ -64,9 +65,11 @@ CanalCast::CanalCast(QObject *parent)
     connect(&m_sock, &QSslSocket::disconnected, this, [this] {
         m_batimento.stop();
         m_prazo.stop();
+        Registro::escrever(QStringLiteral("canal Cast: desconectado"));
         Q_EMIT desconectado();
     });
     connect(&m_sock, &QSslSocket::errorOccurred, this, [this](QAbstractSocket::SocketError) {
+        Registro::escrever(QStringLiteral("canal Cast: erro: %1").arg(m_sock.errorString()));
         Q_EMIT erro(m_sock.errorString());
     });
     connect(&m_sock, &QSslSocket::sslErrors, this, [this](const QList<QSslError> &) {
@@ -80,6 +83,7 @@ CanalCast::CanalCast(QObject *parent)
     m_prazo.setInterval(20000);
     m_prazo.setSingleShot(true);
     connect(&m_prazo, &QTimer::timeout, this, [this] {
+        Registro::escrever(QStringLiteral("canal Cast: 20 s sem resposta (nem PONG)"));
         Q_EMIT erro(T("O aparelho parou de responder."));
         m_sock.abort();
     });
@@ -197,5 +201,6 @@ void CanalCast::tratar(const QByteArray &d)
     }
     if (qEnvironmentVariableIsSet("TRANSMITIR_DEBUG"))
         qDebug().noquote() << "<<" << origem << ns << carga.left(800);
+    Registro::escrever(QStringLiteral("TV disse: %1 %2").arg(ns.section(u'.', -1), json.value(QStringLiteral("type")).toString()));
     Q_EMIT mensagem(origem, ns, json);
 }
