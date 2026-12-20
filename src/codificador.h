@@ -5,6 +5,7 @@
 
 #include <QObject>
 #include <QSize>
+#include <QTimer>
 #include <memory>
 
 class PipeWireEncodedStream;
@@ -18,7 +19,11 @@ public:
     /** `baseline`: H.264 Constrained Baseline (exigido pelo Miracast); senão Main. */
     void iniciar(uint noPipeWire, int quadrosPorSegundo, int qualidade, bool baseline = false);
     void parar();
-    /** Reinicia o codificador para forçar um quadro-chave (o KPipeWire não tem pedido direto). */
+    /**
+     * A TV pediu um quadro-chave. O KPipeWire não tem pedido direto e já gera um a cada
+     * 100 quadros; reiniciar o codificador sob carga da GPU pode travar as threads do
+     * KPipeWire, então só reinicia se não sair quadro-chave há mais de 5 s.
+     */
     void pedirQuadroChave();
     /** Reinicia já, sem o limite de tempo (nova sessão com o aparelho). */
     void reiniciar();
@@ -42,4 +47,12 @@ private:
     QSize m_tamanho;
     bool m_esperandoChave = true;
     qint64 m_ultimoPedidoMs = 0;
+    qint64 m_ultimaChaveMs = 0;     // último quadro-chave entregue
+    qint64 m_ultimoPacoteMs = 0;    // último quadro entregue
+    int m_pacotesNoSegundo = 0;     // quadros entregues no último segundo do vigia
+    int m_segundosParado = 0;
+    int m_travamentos = 0;
+    QTimer m_vigia;
+    void vigiar();
+    static void instalarDetector();
 };

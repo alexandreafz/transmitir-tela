@@ -12,6 +12,11 @@
 #include <QTimer>
 
 #include "bandeja.h"
+#include <cstdio>
+#include <QGuiApplication>
+#include <QElapsedTimer>
+#include "monitorvirtual.h"
+#include "codificador.h"
 #include "configuracoes.h"
 #include "traducao.h"
 #include "transmissao.h"
@@ -70,6 +75,33 @@ int main(int argc, char **argv)
         if (cli.isSet(oSegundos))
             QTimer::singleShot(cli.value(oSegundos).toInt() * 1000, t, &Transmissao::parar);
         t->iniciar(a, o);
+        return app.exec();
+    }
+
+    // TRANSMITIR_TESTE_CODIFICADOR=segundos: espelha a tela principal (sem TV) e mede
+    // de quanto em quanto tempo o codificador gera quadros-chave. Diagnóstico.
+    if (qEnvironmentVariableIsSet("TRANSMITIR_TESTE_CODIFICADOR")) {
+        const int seg = qEnvironmentVariableIntValue("TRANSMITIR_TESTE_CODIFICADOR");
+        auto *mon = new MonitorVirtual(&app);
+        auto *cod = new Codificador(&app);
+        auto *relogio = new QElapsedTimer;
+        relogio->start();
+        auto *n = new int(0);
+        auto *bytes = new qint64(0);
+        QObject::connect(mon, &MonitorVirtual::pronto, &app, [cod](uint no) { cod->iniciar(no, 60, 70); });
+        QObject::connect(mon, &MonitorVirtual::falhou, &app, [](const QString &m) { qWarning().noquote() << m; qApp->exit(1); });
+        QObject::connect(cod, &Codificador::quadro, &app, [relogio, n, bytes](const QByteArray &q, bool chave) {
+            ++*n;
+            *bytes += q.size();
+            if (chave)
+                std::printf("chave em %.2f s (quadro %d, %lld bytes)\n", relogio->elapsed() / 1000.0, *n, qlonglong(q.size()));
+        });
+        QTimer::singleShot(seg * 1000, &app, [n, bytes, seg] {
+            std::printf("total: %d quadros, %.1f Mbit/s\n", *n, *bytes * 8.0 / seg / 1e6);
+            std::fflush(stdout);
+            qApp->quit();
+        });
+        mon->espelhar(QGuiApplication::primaryScreen());
         return app.exec();
     }
 
