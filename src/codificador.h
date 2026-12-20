@@ -15,7 +15,8 @@ public:
     explicit Codificador(QObject *parent = nullptr);
     ~Codificador() override;
 
-    void iniciar(uint noPipeWire, int quadrosPorSegundo, int qualidade);
+    /** `baseline`: H.264 Constrained Baseline (exigido pelo Miracast); senão Main. */
+    void iniciar(uint noPipeWire, int quadrosPorSegundo, int qualidade, bool baseline = false);
     void parar();
     /** Reinicia o codificador para forçar um quadro-chave (o KPipeWire não tem pedido direto). */
     void pedirQuadroChave();
@@ -37,6 +38,7 @@ private:
     uint m_no = 0;
     int m_fps = 30;
     int m_qualidade = 70;
+    bool m_baseline = false;
     QSize m_tamanho;
     bool m_esperandoChave = true;
     qint64 m_ultimoPedidoMs = 0;

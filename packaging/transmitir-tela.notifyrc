@@ -1,0 +1,27 @@
+[Global]
+IconName=transmitir-tela
+Comment=Cast Screen
+Comment[pt_BR]=Transmitir Tela
+DesktopEntry=br.alexandre.transmitir-tela
+
+[Event/transmitindo]
+Name=Casting started
+Name[pt_BR]=Transmissão iniciada
+Comment=The screen started going to the TV
+Comment[pt_BR]=A tela começou a ir para a TV
+Action=Popup
+
+[Event/aviso]
+Name=Casting status
+Name[pt_BR]=Situação da transmissão
+Comment=Reconnecting, resumed or ended
+Comment[pt_BR]=Reconectando, retomada ou encerrada
+Action=Popup
+
+[Event/erro]
+Name=Error
+Name[pt_BR]=Erro
+Comment=The screen could not be sent to the TV
+Comment[pt_BR]=Não foi possível transmitir para a TV
+Action=Popup
+Urgency=Critical

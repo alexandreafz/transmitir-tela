@@ -10,10 +10,13 @@ find_package(ECM REQUIRED NO_MODULE)
 list(APPEND CMAKE_MODULE_PATH ${ECM_MODULE_PATH})
 
 find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Network DBus WaylandClient Svg)
-find_package(KF6 REQUIRED COMPONENTS StatusNotifierItem Notifications DNSSD CoreAddons)
+find_package(KF6 REQUIRED COMPONENTS StatusNotifierItem Notifications DNSSD CoreAddons DBusAddons Crash)
 find_package(KPipeWire REQUIRED)
 find_package(PlasmaWaylandProtocols REQUIRED)
 find_package(OpenSSL REQUIRED)
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(FFMPEG REQUIRED IMPORTED_TARGET libavformat libavcodec libavutil)
+pkg_check_modules(PIPEWIRE REQUIRED IMPORTED_TARGET libpipewire-0.3)
 
 file(GLOB FONTES CONFIGURE_DEPENDS src/*.cpp)
 add_executable(transmitir-tela ${FONTES} resources/recursos.qrc)
@@ -27,11 +30,12 @@ target_compile_definitions(transmitir-tela PRIVATE
 
 target_link_libraries(transmitir-tela PRIVATE
     Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Network Qt6::DBus Qt6::WaylandClient Qt6::Svg
-    KF6::StatusNotifierItem KF6::Notifications KF6::DNSSD KF6::CoreAddons
+    KF6::StatusNotifierItem KF6::Notifications KF6::DNSSD KF6::CoreAddons KF6::DBusAddons KF6::Crash
     K::KPipeWireRecord K::KPipeWire
-    OpenSSL::Crypto)
+    OpenSSL::Crypto PkgConfig::FFMPEG PkgConfig::PIPEWIRE)
 
 install(TARGETS transmitir-tela RUNTIME DESTINATION bin)
 install(FILES packaging/br.alexandre.transmitir-tela.desktop DESTINATION share/applications)
 
+install(FILES packaging/transmitir-tela.notifyrc DESTINATION share/knotifications6)
 install(FILES resources/transmitir-tela.svg DESTINATION share/icons/hicolor/scalable/apps)

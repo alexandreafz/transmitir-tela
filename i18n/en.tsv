@@ -1,1 +1,105 @@
 # Traduções para o inglês: português<TAB>inglês (escritos como no código C++)
+Transmitir Tela	Cast Screen
+Transmitindo	Casting
+A tela está indo para %1.	The screen is going to %1.
+Nada sendo transmitido	Nothing being cast
+Transmitir para	Cast to
+Parar transmissão	Stop casting
+Procurar TVs Miracast	Search for Miracast TVs
+Abrir	Open
+Configurações…	Settings…
+Configurar telas…	Configure displays…
+Ícone da bandeja	Tray icon
+Simbólico (cor do tema)	Symbolic (theme color)
+Simbólico claro (painel escuro)	Symbolic light (dark panel)
+Simbólico escuro (painel claro)	Symbolic dark (light panel)
+Logo colorido	Colored logo
+Escolher arquivo…	Choose file…
+Janela	Window
+Fechar para a bandeja	Close to tray
+Minimizar para a bandeja	Minimize to tray
+Iniciar oculto na bandeja	Start hidden in tray
+Iniciar com o sistema	Start with the system
+Não foi possível criar %1	Could not create %1
+Ajuda (inclui o firewall)…	Help (includes the firewall)…
+Sobre	About
+Sair	Quit
+Procurando TVs…	Searching for TVs…
+Imagens (*.svg *.svgz *.png *.jpg *.jpeg *.ico *.xpm *.bmp *.webp)	Images (*.svg *.svgz *.png *.jpg *.jpeg *.ico *.xpm *.bmp *.webp)
+Não foi possível abrir a imagem %1	Could not open the image %1
+O aparelho parou de responder.	The device stopped responding.
+Resposta inválida do aparelho.	Invalid response from the device.
+TVs	TVs
+Configurações	Settings
+Ajuda	Help
+TVs e aparelhos encontrados na rede. Escolha um e clique em Transmitir: a TV vira uma tela a mais do Plasma, como um monitor ligado por cabo HDMI.	TVs and devices found on the network. Pick one and click Cast: the TV becomes one more Plasma screen, like a monitor plugged in with an HDMI cable.
+Procura TVs Samsung, LG e outras com Miracast pelo Wi-Fi Direct (por 1 minuto).	Searches for Samsung, LG and other Miracast TVs over Wi-Fi Direct (for 1 minute).
+Parar	Stop
+Transmitir	Cast
+Procurando… (a TV precisa estar ligada e na mesma rede)	Searching… (the TV must be on and on the same network)
+Tela	Screen
+Tela nova (como um monitor ligado por HDMI)	New screen (like a monitor plugged in with HDMI)
+A TV aparece em Configurações do sistema → Telas: dá para posicionar, estender ou espelhar, e o Plasma guarda o arranjo.	The TV shows up in System Settings → Display Configuration: you can position it, extend or mirror, and Plasma remembers the arrangement.
+Espelhar a tela:	Mirror the screen:
+Resolução da tela nova:	Resolution of the new screen:
+Escala:	Scale:
+Vídeo	Video
+Quadros por segundo:	Frames per second:
+Qualidade:	Quality:
+Taxa máxima (Cast):	Maximum bitrate (Cast):
+Folga que a TV guarda antes de mostrar. Menos = responde mais rápido; mais = aguenta melhor um Wi-Fi ruim.	Buffer the TV keeps before showing. Less = more responsive; more = copes better with a poor Wi-Fi.
+Atraso na TV (Cast):	Delay on the TV (Cast):
+Som e estabilidade	Sound and stability
+Enviar o som para a TV (cria a saída de som \"TV: …\")	Send the sound to the TV (creates the \"TV: …\" sound output)
+Usar a TV como saída de som padrão enquanto transmite	Use the TV as the default sound output while casting
+Impedir descanso de tela, bloqueio e suspensão enquanto transmite	Prevent screen saver, lock and sleep while casting
+Reconectar sozinho se a conexão cair	Reconnect automatically if the connection drops
+Ao iniciar, transmitir para a última TV usada assim que ela aparecer	On startup, cast to the last used TV as soon as it shows up
+As mudanças valem na próxima transmissão.	Changes apply to the next cast.
+<h3>Como usar</h3><ol><li>Ligue a TV (ou o aparelho ligado nela) na mesma rede Wi-Fi do computador.</li><li>Na aba <b>TVs</b>, escolha a TV e clique em <b>Transmitir</b> (ou use o menu do ícone na bandeja).</li><li>Com <b>Tela nova</b>, a TV aparece em <i>Configurações do sistema → Telas</i> como um monitor ligado por HDMI: arraste para o lado certo, escolha <i>Estender</i> ou <i>Espelhar</i>, mude escala e resolução. O Plasma lembra o arranjo na próxima vez.</li><li>O som vai junto: aparece a saída <b>TV: …</b> no controle de volume.</li></ol><h3>Que TVs funcionam</h3><ul><li><b>Google Cast</b>: Chromecast, TVs e aparelhos com Android TV ou Google TV (Mi Box, Sony, TCL, Philips…).</li><li><b>Miracast</b>: TVs Samsung (Espelhamento de tela/Smart View), LG (Screen Share) e outras. Precisa de Wi-Fi Direct no computador. Ligue o espelhamento na TV antes, se ela pedir.</li></ul><h3>Para a transmissão não cair</h3><ul><li>Enquanto transmite, o computador não entra em descanso de tela, bloqueio ou suspensão.</li><li>Se a conexão cair, o programa reconecta sozinho, mantendo a tela e o arranjo.</li><li>Pacotes de vídeo perdidos no Wi-Fi são reenviados quando a TV pede.</li><li>Dica: use o Wi-Fi de 5 GHz e deixe o roteador perto da TV.</li></ul><h3>Firewall (ufw): o que liberar</h3><p><b>Google Cast: nada.</b> É o computador que abre as conexões com a TV (TCP 8009 e UDP); as respostas voltam pela mesma conexão, que o ufw já deixa passar. A descoberta usa mDNS (UDP 5353), que as regras padrão do ufw já permitem. Se a TV não aparecer na lista mesmo ligada, rode: <code>sudo ufw allow 5353/udp</code></p><p><b>Miracast: precisa liberar</b> a porta 7236/tcp (a TV conecta no computador para negociar o vídeo) e o DHCP/DNS da conexão Wi-Fi Direct. Os comandos estão abaixo; o botão <i>Liberar agora</i> roda os três (pede a senha de administrador).</p>	<h3>How to use</h3><ol><li>Turn on the TV (or the device plugged into it) on the same Wi-Fi network as the computer.</li><li>In the <b>TVs</b> tab, pick the TV and click <b>Cast</b> (or use the tray icon menu).</li><li>With <b>New screen</b>, the TV shows up in <i>System Settings → Display Configuration</i> like a monitor plugged in with HDMI: drag it to the right side, choose <i>Extend</i> or <i>Mirror</i>, change scale and resolution. Plasma remembers the arrangement next time.</li><li>Sound goes along: a <b>TV: …</b> output shows up in the volume control.</li></ol><h3>Which TVs work</h3><ul><li><b>Google Cast</b>: Chromecast, TVs and devices with Android TV or Google TV (Mi Box, Sony, TCL, Philips…).</li><li><b>Miracast</b>: Samsung TVs (Screen Mirroring/Smart View), LG (Screen Share) and others. Needs Wi-Fi Direct on the computer. Turn on screen mirroring on the TV first, if it asks.</li></ul><h3>So the cast does not drop</h3><ul><li>While casting, the computer does not start the screen saver, lock or sleep.</li><li>If the connection drops, the program reconnects by itself, keeping the screen and the arrangement.</li><li>Video packets lost on the Wi-Fi are sent again when the TV asks.</li><li>Tip: use 5 GHz Wi-Fi and keep the router close to the TV.</li></ul><h3>Firewall (ufw): what to allow</h3><p><b>Google Cast: nothing.</b> The computer opens the connections to the TV (TCP 8009 and UDP); the answers come back on the same connection, which ufw already lets through. Discovery uses mDNS (UDP 5353), which the default ufw rules already allow. If the TV does not show up in the list even when it is on, run: <code>sudo ufw allow 5353/udp</code></p><p><b>Miracast: you need to allow</b> port 7236/tcp (the TV connects to the computer to negotiate the video) and the DHCP/DNS of the Wi-Fi Direct connection. The commands are below; the <i>Allow now</i> button runs all three (asks for the administrator password).</p>
+Copiar comandos	Copy commands
+Liberar agora	Allow now
+Firewall	Firewall
+Regras do Miracast liberadas no ufw.	Miracast rules allowed in ufw.
+Não foi possível liberar (senha cancelada ou ufw ausente).\n%1	Could not allow (password canceled or ufw missing).\n%1
+<h2>Transmitir Tela %1</h2><p>Transmite a tela do KDE Plasma para TVs sem fio (Google Cast e Miracast).</p><p>Autor: <a href=\"%2\">Alexandre Ferreira</a><br>Licença: GNU GPL versão 3 ou posterior<br>Página do projeto: <a href=\"%3\">%3</a></p><p><small>Baseado no conhecimento do gnome-network-displays (GPL-3.0) e do openscreen do Chromium (BSD).</small></p>	<h2>Cast Screen %1</h2><p>Sends the KDE Plasma screen to TVs over Wi-Fi (Google Cast and Miracast).</p><p>Author: <a href=\"%2\">Alexandre Ferreira</a><br>License: GNU GPL version 3 or later<br>Project page: <a href=\"%3\">%3</a></p><p><small>Based on the knowledge of gnome-network-displays (GPL-3.0) and Chromium's openscreen (BSD).</small></p>
+Transmite a tela do KDE Plasma para TVs sem fio (Google Cast e Miracast).	Sends the KDE Plasma screen to TVs over Wi-Fi (Google Cast and Miracast).
+Abre a janela (mesmo com \"iniciar oculto\").	Opens the window (even with \"start hidden\").
+Transmite direto para o aparelho Google Cast no endereço indicado, sem bandeja.	Casts straight to the Google Cast device at the given address, without the tray.
+Com --transmitir: espelha a tela principal em vez de criar uma tela nova.	With --cast: mirrors the main screen instead of creating a new one.
+Com --transmitir: encerra depois de N segundos.	With --cast: stops after N seconds.
+Erro:	Error:
+A TV não aceitou a conexão Wi-Fi Direct a tempo (confirme na TV, se ela pedir).	The TV did not accept the Wi-Fi Direct connection in time (confirm on the TV, if it asks).
+Este computador não tem Wi-Fi Direct disponível no NetworkManager.	This computer has no Wi-Fi Direct available in NetworkManager.
+O NetworkManager recusou a conexão Wi-Fi Direct: %1	NetworkManager refused the Wi-Fi Direct connection: %1
+A conexão Wi-Fi Direct com a TV não se completou.	The Wi-Fi Direct connection with the TV did not complete.
+A TV fechou a conexão de controle.	The TV closed the control connection.
+A TV recusou a negociação Miracast (%1 respondeu %2).	The TV refused the Miracast negotiation (%1 answered %2).
+A transmissão foi encerrada na TV.	The cast was ended on the TV.
+O KWin não liberou a criação de telas virtuais (precisa do Plasma em Wayland e do programa instalado).	KWin did not allow creating virtual screens (needs Plasma on Wayland and the program installed).
+O KWin não liberou a captura de tela.	KWin did not allow screen capture.
+Não foi possível identificar a tela escolhida.	Could not identify the chosen screen.
+O aparelho não aceitou o espelhamento a tempo.	The device did not accept the mirroring in time.
+O aparelho fechou o espelhamento.	The device closed the mirroring.
+O aparelho recusou abrir o espelhamento (%1).	The device refused to open the mirroring (%1).
+O aparelho recusou o vídeo oferecido: %1	The device refused the offered video: %1
+O aparelho não aceitou o vídeo.	The device did not accept the video.
+TV: %1	TV: %1
+Transmissão encerrada	Cast ended
+A tela da TV foi removida pelo sistema.	The TV screen was removed by the system.
+A conexão com a TV caiu.	The connection with the TV dropped.
+A porta 7236 (RTSP do Miracast) já está em uso por outro programa.	Port 7236 (Miracast RTSP) is already in use by another program.
+A conexão Wi-Fi Direct com a TV caiu.	The Wi-Fi Direct connection with the TV dropped.
+Não foi possível preparar o vídeo MPEG-TS.	Could not prepare the MPEG-TS video.
+Transmissão retomada	Cast resumed
+Reconectado a %1.	Reconnected to %1.
+Erro no codificador de vídeo: %1	Video encoder error: %1
+Reconectando…	Reconnecting…
+%1 Tentando de novo.	%1 Trying again.
+Não foi possível transmitir para %1: %2	Could not cast to %1: %2
+A TV parou de responder.	The TV stopped responding.
+Conectando a %1…	Connecting to %1…
+Reconectando a %1…	Reconnecting to %1…
+Transmitindo para %1	Casting to %1
+\n%1 quadros, %2 reenvios, atraso na TV %3 ms	\n%1 frames, %2 resent, delay on the TV %3 ms
+Transmitindo a tela para a TV	Casting the screen to the TV

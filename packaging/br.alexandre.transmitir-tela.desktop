@@ -1,0 +1,17 @@
+[Desktop Entry]
+Type=Application
+Name=Cast Screen
+Name[pt_BR]=Transmitir Tela
+GenericName=Wireless display
+GenericName[pt_BR]=Tela sem fio
+Comment=Send the KDE Plasma screen to TVs over Wi-Fi (Google Cast and Miracast)
+Comment[pt_BR]=Transmite a tela do KDE Plasma para TVs pelo Wi-Fi (Google Cast e Miracast)
+Exec=/usr/bin/transmitir-tela --janela
+Icon=transmitir-tela
+Terminal=false
+Categories=Qt;KDE;Utility;
+Keywords=cast;chromecast;miracast;tv;screen;mirror;display;
+Keywords[pt_BR]=transmitir;espelhar;tv;tela;chromecast;miracast;monitor;
+StartupNotify=false
+X-KDE-Wayland-Interfaces=zkde_screencast_unstable_v1
+X-DBUS-ServiceName=org.kde.transmitir-tela

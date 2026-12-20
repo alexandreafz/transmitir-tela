@@ -8,10 +8,25 @@
 #include <QRegularExpression>
 #include <QScreen>
 
+#include "audiotv.h"
 #include "codificador.h"
 #include "emissorrtp.h"
+#include "miracast.h"
 #include "monitorvirtual.h"
+#include "sessaocast.h"
 #include "traducao.h"
+
+namespace {
+template<typename T>
+void soltar(std::unique_ptr<T> &p, QObject *dono)
+{
+    // Objetos que podem estar emitindo o sinal que nos trouxe até aqui: apagar depois.
+    if (!p)
+        return;
+    p->disconnect(dono);
+    p.release()->deleteLater();
+}
+} // namespace
 
 Transmissao::Transmissao(QObject *parent)
     : QObject(parent)
@@ -42,6 +57,15 @@ void Transmissao::mudar(Estado e)
     Q_EMIT estadoMudou(e);
 }
 
+QSize Transmissao::tamanhoEspelho() const
+{
+    QScreen *tela = QGuiApplication::primaryScreen();
+    for (QScreen *s : QGuiApplication::screens())
+        if (s->name() == m_opcoes.telaEspelhada)
+            tela = s;
+    return tela->size() * tela->devicePixelRatio();
+}
+
 void Transmissao::iniciar(const Aparelho &a, const OpcoesTransmissao &o)
 {
     parar();
@@ -52,86 +76,145 @@ void Transmissao::iniciar(const Aparelho &a, const OpcoesTransmissao &o)
     if (o.impedirSuspensao)
         inibir(true);
 
+    if (o.audio) {
+        m_audio = std::make_unique<AudioTv>();
+        if (m_audio->criar(T("TV: %1").arg(a.nome), o.audioPadrao))
+            connect(m_audio.get(), &AudioTv::pcm, this, &Transmissao::aoAudio);
+        else
+            m_audio.reset();
+    }
+
+    // No Cast a tela já pode nascer; no Miracast o tamanho sai da negociação com a TV.
+    if (a.tipo == Aparelho::Tipo::Cast)
+        criarTela(o.monitorVirtual ? o.resolucao : tamanhoEspelho());
+    if (m_estado == Estado::Parada)
+        return; // a tela falhou na hora
+    conectarAparelho();
+}
+
+void Transmissao::criarTela(const QSize &pixels)
+{
+    if (m_monitor)
+        return;
+    m_tamanhoTela = pixels;
     m_monitor = std::make_unique<MonitorVirtual>();
     connect(m_monitor.get(), &MonitorVirtual::pronto, this, [this](uint no) {
         m_no = no;
-        if (m_emissor)
+        if (m_emissor || m_ts)
             comecarCodificar();
     });
     connect(m_monitor.get(), &MonitorVirtual::falhou, this, [this](const QString &motivo) {
         Q_EMIT erro(motivo);
-        parar();
+        QTimer::singleShot(0, this, &Transmissao::parar);
     });
     connect(m_monitor.get(), &MonitorVirtual::fechado, this, [this] {
         // O KWin removeu a tela (ex.: desativada nas Configurações de telas).
         Q_EMIT aviso(T("Transmissão encerrada"), T("A tela da TV foi removida pelo sistema."));
-        parar();
+        QTimer::singleShot(0, this, &Transmissao::parar);
     });
 
-    if (o.monitorVirtual) {
-        const QSize logico(qRound(o.resolucao.width() / o.escala), qRound(o.resolucao.height() / o.escala));
-        m_monitor->criarVirtual(nomeSaida(a), T("TV: %1").arg(a.nome), logico, o.escala);
+    if (m_opcoes.monitorVirtual) {
+        const QSize logico(qRound(pixels.width() / m_opcoes.escala), qRound(pixels.height() / m_opcoes.escala));
+        m_monitor->criarVirtual(nomeSaida(m_aparelho), T("TV: %1").arg(m_aparelho.nome), logico, m_opcoes.escala);
     } else {
         QScreen *tela = nullptr;
         for (QScreen *s : QGuiApplication::screens())
-            if (s->name() == o.telaEspelhada)
+            if (s->name() == m_opcoes.telaEspelhada)
                 tela = s;
         m_monitor->espelhar(tela ? tela : QGuiApplication::primaryScreen());
     }
-    if (m_estado == Estado::Parada)
-        return; // o monitor falhou na hora
-    conectarAparelho();
 }
 
 void Transmissao::conectarAparelho()
 {
     if (m_estado == Estado::Parada)
         return;
-    if (m_sessao) {
-        m_sessao->disconnect(this);
-        m_sessao.release()->deleteLater();
-    }
+    desmontarSessao();
+    if (m_aparelho.tipo == Aparelho::Tipo::Cast)
+        conectarCast();
+    else
+        conectarMiracast();
+}
+
+// ------------------------------------------------------------------ Cast
+void Transmissao::conectarCast()
+{
     m_sessao = std::make_unique<SessaoCast>();
-    connect(m_sessao.get(), &SessaoCast::pronta, this, &Transmissao::aoSessaoPronta);
+    connect(m_sessao.get(), &SessaoCast::pronta, this, &Transmissao::aoCastPronto);
     connect(m_sessao.get(), &SessaoCast::falhou, this, [this](const QString &m) { aoSessaoCaiu(m, true); });
     connect(m_sessao.get(), &SessaoCast::encerrada, this, [this](bool naTv) {
         aoSessaoCaiu(naTv ? T("A transmissão foi encerrada na TV.") : T("A conexão com a TV caiu."), !naTv);
     });
 
     ParametrosCast p;
-    if (m_opcoes.monitorVirtual) {
-        p.resolucao = m_opcoes.resolucao;
-    } else {
-        QScreen *tela = QGuiApplication::primaryScreen();
-        for (QScreen *s : QGuiApplication::screens())
-            if (s->name() == m_opcoes.telaEspelhada)
-                tela = s;
-        p.resolucao = tela->size() * tela->devicePixelRatio();
-    }
+    p.resolucao = m_tamanhoTela;
     p.quadrosPorSegundo = m_opcoes.quadrosPorSegundo;
     p.bitrateMaximo = m_opcoes.bitrateMaximo;
     p.atrasoMs = m_opcoes.atrasoMs;
+    p.audio = m_audio != nullptr;
     m_sessao->iniciar(m_aparelho.host, m_aparelho.porta, p);
 }
 
-void Transmissao::aoSessaoPronta()
+void Transmissao::aoCastPronto()
 {
-    const FluxoCast &v = m_sessao->video();
     m_emissor = std::make_unique<EmissorRtp>(QHostAddress(m_sessao->host()), m_sessao->portaUdp());
-    m_fluxoVideo = m_emissor->adicionarFluxo(v);
+    m_fluxoVideo = m_emissor->adicionarFluxo(m_sessao->video());
+    m_fluxoAudio = m_sessao->audio().aceito ? m_emissor->adicionarFluxo(m_sessao->audio()) : -1;
+    if (m_fluxoAudio >= 0 && !m_opus)
+        m_opus = std::make_unique<CodificadorOpus>();
     m_emissor->setTaxaEnvio(qMax<qint64>(qint64(m_opcoes.bitrateMaximo) * 3, 40'000'000));
-    connect(m_emissor.get(), &EmissorRtp::pedidoQuadroChave, this, [this](int) {
-        if (m_codificador)
+    connect(m_emissor.get(), &EmissorRtp::pedidoQuadroChave, this, [this](int fluxo) {
+        if (fluxo == m_fluxoVideo && m_codificador)
             m_codificador->pedirQuadroChave();
     });
-    if (m_no)
-        comecarCodificar();
-
-    const bool reconexao = m_estado == Estado::Reconectando;
-    m_tentativas = 0;
     m_ultimasConfirmacoes = 0;
     m_segundosSemConfirmacao = 0;
     m_vigia.start();
+    comecouTransmitir();
+}
+
+// ------------------------------------------------------------------ Miracast
+void Transmissao::conectarMiracast()
+{
+    m_wfd = std::make_unique<SessaoWfd>();
+    if (!m_wfd->escutar(7236)) {
+        Q_EMIT erro(T("A porta 7236 (RTSP do Miracast) já está em uso por outro programa."));
+        QTimer::singleShot(0, this, &Transmissao::parar);
+        return;
+    }
+    connect(m_wfd.get(), &SessaoWfd::negociada, this, [this] {
+        criarTela(m_opcoes.monitorVirtual ? m_wfd->resolucao() : tamanhoEspelho());
+    });
+    connect(m_wfd.get(), &SessaoWfd::tocar, this, &Transmissao::aoMiracastTocar);
+    connect(m_wfd.get(), &SessaoWfd::pedidoQuadroChave, this, [this] {
+        if (m_codificador)
+            m_codificador->pedirQuadroChave();
+    });
+    connect(m_wfd.get(), &SessaoWfd::encerrada, this, [this](const QString &m, bool naTv) { aoSessaoCaiu(m, !naTv); });
+
+    m_p2p = std::make_unique<ConexaoMiracast>();
+    connect(m_p2p.get(), &ConexaoMiracast::falhou, this, [this](const QString &m) { aoSessaoCaiu(m, true); });
+    connect(m_p2p.get(), &ConexaoMiracast::caiu, this, [this] { aoSessaoCaiu(T("A conexão Wi-Fi Direct com a TV caiu."), true); });
+    m_p2p->conectar(m_aparelho.host);
+}
+
+void Transmissao::aoMiracastTocar()
+{
+    m_ts = std::make_unique<EmissorTs>(m_wfd->enderecoTv(), m_wfd->portaRtp(), m_tamanhoTela, m_wfd->aac() && m_audio);
+    if (!m_ts->ok()) {
+        aoSessaoCaiu(T("Não foi possível preparar o vídeo MPEG-TS."), false);
+        return;
+    }
+    comecouTransmitir();
+}
+
+// ------------------------------------------------------------------ comum
+void Transmissao::comecouTransmitir()
+{
+    if (m_no)
+        comecarCodificar();
+    const bool reconexao = m_estado == Estado::Reconectando;
+    m_tentativas = 0;
     mudar(Estado::Transmitindo);
     if (reconexao)
         Q_EMIT aviso(T("Transmissão retomada"), T("Reconectado a %1.").arg(m_aparelho.nome));
@@ -142,15 +225,55 @@ void Transmissao::comecarCodificar()
     if (!m_codificador) {
         m_codificador = std::make_unique<Codificador>();
         connect(m_codificador.get(), &Codificador::quadro, this, [this](const QByteArray &d, bool chave) {
+            const qint64 agora = EmissorRtp::agoraUs();
             if (m_emissor)
-                m_emissor->enviarQuadro(m_fluxoVideo, d, chave, EmissorRtp::agoraUs());
+                m_emissor->enviarQuadro(m_fluxoVideo, d, chave, agora);
+            else if (m_ts)
+                m_ts->video(d, chave, agora);
         });
         connect(m_codificador.get(), &Codificador::erro, this, [this](const QString &m) {
             Q_EMIT erro(T("Erro no codificador de vídeo: %1").arg(m));
         });
-        m_codificador->iniciar(m_no, m_opcoes.quadrosPorSegundo, m_opcoes.qualidade);
+        const bool miracast = m_aparelho.tipo == Aparelho::Tipo::Miracast;
+        const int fps = miracast && m_wfd ? m_wfd->quadrosPorSegundo() : m_opcoes.quadrosPorSegundo;
+        m_codificador->iniciar(m_no, qMin(fps, m_opcoes.quadrosPorSegundo), m_opcoes.qualidade, miracast);
     } else {
         m_codificador->reiniciar(); // sessão nova precisa começar num quadro-chave
+    }
+}
+
+void Transmissao::aoAudio(const QByteArray &pcm, qint64 instanteUs)
+{
+    if (m_estado != Estado::Transmitindo)
+        return;
+    if (m_emissor && m_fluxoAudio >= 0 && m_opus) {
+        for (const auto &[pacote, instante] : m_opus->codificar(pcm, instanteUs))
+            m_emissor->enviarQuadro(m_fluxoAudio, pacote, true, instante);
+    } else if (m_ts) {
+        m_ts->audio(pcm, instanteUs);
+    }
+}
+
+void Transmissao::desmontarSessao()
+{
+    m_vigia.stop();
+    m_emissor.reset();
+    m_ts.reset();
+    m_fluxoVideo = m_fluxoAudio = -1;
+    if (m_sessao) {
+        m_sessao->disconnect(this);
+        m_sessao->encerrar();
+        soltar(m_sessao, this);
+    }
+    if (m_wfd) {
+        m_wfd->disconnect(this);
+        m_wfd->encerrar();
+        soltar(m_wfd, this);
+    }
+    if (m_p2p) {
+        m_p2p->disconnect(this);
+        m_p2p->desconectar();
+        soltar(m_p2p, this);
     }
 }
 
@@ -160,6 +283,7 @@ void Transmissao::aoSessaoCaiu(const QString &motivo, bool podeReconectar)
         return;
     m_vigia.stop();
     m_emissor.reset();
+    m_ts.reset();
     const bool nuncaConectou = m_estado == Estado::Conectando;
 
     if (podeReconectar && m_opcoes.reconectar && !nuncaConectou) {
@@ -175,7 +299,7 @@ void Transmissao::aoSessaoCaiu(const QString &motivo, bool podeReconectar)
         Q_EMIT erro(T("Não foi possível transmitir para %1: %2").arg(m_aparelho.nome, motivo));
     else
         Q_EMIT aviso(T("Transmissão encerrada"), motivo);
-    parar();
+    QTimer::singleShot(0, this, &Transmissao::parar);
 }
 
 void Transmissao::vigiar()
@@ -202,22 +326,23 @@ void Transmissao::parar()
     const bool estava = m_estado != Estado::Parada;
     m_estado = Estado::Parada; // antes de tudo: os sinais abaixo ignoram Parada
     m_reconexao.stop();
-    m_vigia.stop();
+    desmontarSessao();
     if (m_codificador)
         m_codificador->parar();
     m_codificador.reset();
-    m_emissor.reset();
-    if (m_sessao) {
-        m_sessao->disconnect(this);
-        m_sessao->encerrar();
-        m_sessao.release()->deleteLater();
+    m_opus.reset();
+    if (m_audio) {
+        m_audio->disconnect(this);
+        m_audio->destruir();
+        m_audio.reset();
     }
     if (m_monitor) {
         m_monitor->disconnect(this);
         m_monitor->parar();
-        m_monitor.reset();
+        soltar(m_monitor, this);
     }
     m_no = 0;
+    m_tamanhoTela = {};
     inibir(false);
     if (estava)
         Q_EMIT estadoMudou(Estado::Parada);
@@ -247,31 +372,27 @@ void Transmissao::inibir(bool sim)
 {
     auto bus = QDBusConnection::sessionBus();
     const QString app = QStringLiteral("Transmitir Tela");
+    QDBusInterface ss(QStringLiteral("org.freedesktop.ScreenSaver"), QStringLiteral("/org/freedesktop/ScreenSaver"),
+                      QStringLiteral("org.freedesktop.ScreenSaver"), bus);
+    QDBusInterface pm(QStringLiteral("org.freedesktop.PowerManagement"), QStringLiteral("/org/freedesktop/PowerManagement/Inhibit"),
+                      QStringLiteral("org.freedesktop.PowerManagement.Inhibit"), bus);
     if (sim) {
         if (!m_cookieTela) {
-            QDBusInterface ss(QStringLiteral("org.freedesktop.ScreenSaver"), QStringLiteral("/org/freedesktop/ScreenSaver"),
-                              QStringLiteral("org.freedesktop.ScreenSaver"), bus);
             QDBusReply<uint> r = ss.call(QStringLiteral("Inhibit"), app, T("Transmitindo a tela para a TV"));
             if (r.isValid())
                 m_cookieTela = r.value();
         }
         if (!m_cookieEnergia) {
-            QDBusInterface pm(QStringLiteral("org.freedesktop.PowerManagement"), QStringLiteral("/org/freedesktop/PowerManagement/Inhibit"),
-                              QStringLiteral("org.freedesktop.PowerManagement.Inhibit"), bus);
             QDBusReply<uint> r = pm.call(QStringLiteral("Inhibit"), app, T("Transmitindo a tela para a TV"));
             if (r.isValid())
                 m_cookieEnergia = r.value();
         }
     } else {
         if (m_cookieTela) {
-            QDBusInterface ss(QStringLiteral("org.freedesktop.ScreenSaver"), QStringLiteral("/org/freedesktop/ScreenSaver"),
-                              QStringLiteral("org.freedesktop.ScreenSaver"), bus);
             ss.call(QStringLiteral("UnInhibit"), m_cookieTela);
             m_cookieTela = 0;
         }
         if (m_cookieEnergia) {
-            QDBusInterface pm(QStringLiteral("org.freedesktop.PowerManagement"), QStringLiteral("/org/freedesktop/PowerManagement/Inhibit"),
-                              QStringLiteral("org.freedesktop.PowerManagement.Inhibit"), bus);
             pm.call(QStringLiteral("UnInhibit"), m_cookieEnergia);
             m_cookieEnergia = 0;
         }

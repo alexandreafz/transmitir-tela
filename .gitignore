@@ -1,3 +1,6 @@
 build/
+build-deb/
 dist/
-build-cfg.log
+*.deb
+LEIA-ME-local.md
+resumos.txt

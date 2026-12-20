@@ -15,8 +15,9 @@ Codificador::~Codificador()
     parar();
 }
 
-void Codificador::iniciar(uint no, int fps, int qualidade)
+void Codificador::iniciar(uint no, int fps, int qualidade, bool baseline)
 {
+    m_baseline = baseline;
     m_no = no;
     m_fps = fps;
     m_qualidade = qualidade;
@@ -48,8 +49,8 @@ void Codificador::criar()
     m_fluxo->setQuality(quint8(m_qualidade));
 
     const auto sugeridos = m_fluxo->suggestedEncoders();
-    PipeWireEncodedStream::Encoder enc = PipeWireEncodedStream::H264Main;
-    if (!sugeridos.contains(enc) && sugeridos.contains(PipeWireEncodedStream::H264Baseline))
+    PipeWireEncodedStream::Encoder enc = m_baseline ? PipeWireEncodedStream::H264Baseline : PipeWireEncodedStream::H264Main;
+    if (!m_baseline && !sugeridos.contains(enc) && sugeridos.contains(PipeWireEncodedStream::H264Baseline))
         enc = PipeWireEncodedStream::H264Baseline;
     m_fluxo->setEncoder(enc);
 

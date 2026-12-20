@@ -1,50 +1,88 @@
-// main.cpp - Transmitir Tela: transmite a tela do KDE Plasma para TVs sem fio.
+// main.cpp - Transmitir Tela: transmite a tela do KDE Plasma para TVs sem fio
+// (Google Cast e Miracast), com a TV aparecendo como um monitor a mais.
+//
+// Copyright (C) 2026 Alexandre Ferreira (https://github.com/alexandreafz/alexandreafz)
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include <KAboutData>
+#include <KCrash>
+#include <KDBusService>
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QIcon>
 #include <QTimer>
 
-#include "transmissao.h"
+#include "bandeja.h"
+#include "configuracoes.h"
 #include "traducao.h"
+#include "transmissao.h"
 
 int main(int argc, char **argv)
 {
     QApplication app(argc, argv);
-    app.setApplicationName(QStringLiteral("transmitir-tela"));
-    app.setApplicationVersion(QStringLiteral(VERSAO));
-    app.setDesktopFileName(QStringLiteral("br.alexandre.transmitir-tela"));
     app.setQuitOnLastWindowClosed(false);
 
-    QCommandLineParser cli;
-    cli.addHelpOption();
-    cli.addVersionOption();
-    QCommandLineOption oHost(QStringLiteral("transmitir"), T("Transmite direto para o aparelho Cast no endereço indicado."), QStringLiteral("host"));
-    QCommandLineOption oEspelhar(QStringLiteral("espelhar"), T("Espelha a tela principal em vez de criar um monitor virtual."));
-    QCommandLineOption oSegundos(QStringLiteral("segundos"), T("Encerra depois de N segundos (testes)."), QStringLiteral("n"));
-    cli.addOptions({oHost, oEspelhar, oSegundos});
-    cli.process(app);
+    KAboutData sobre(QStringLiteral("transmitir-tela"), T("Transmitir Tela"), QStringLiteral(VERSAO),
+                     T("Transmite a tela do KDE Plasma para TVs sem fio (Google Cast e Miracast)."), KAboutLicense::GPL_V3,
+                     QStringLiteral("© 2026 Alexandre Ferreira"), QString(), QStringLiteral("https://github.com/alexandreafz/transmitir-tela"));
+    sobre.addAuthor(QStringLiteral("Alexandre Ferreira"), QString(), QString(), QStringLiteral("https://github.com/alexandreafz/alexandreafz"));
+    sobre.setDesktopFileName(QStringLiteral("br.alexandre.transmitir-tela"));
+    KAboutData::setApplicationData(sobre);
+    app.setWindowIcon(QIcon::fromTheme(QStringLiteral("transmitir-tela"), QIcon(QStringLiteral(":/transmitir-tela.svg"))));
+    KCrash::initialize();
 
-    Transmissao t;
+    QCommandLineParser cli;
+    cli.setApplicationDescription(sobre.shortDescription());
+    QCommandLineOption oJanela({QStringLiteral("janela"), QStringLiteral("window")}, T("Abre a janela (mesmo com \"iniciar oculto\")."));
+    QCommandLineOption oHost({QStringLiteral("transmitir"), QStringLiteral("cast")}, T("Transmite direto para o aparelho Google Cast no endereço indicado, sem bandeja."),
+                             QStringLiteral("ip"));
+    QCommandLineOption oEspelhar({QStringLiteral("espelhar"), QStringLiteral("mirror")}, T("Com --transmitir: espelha a tela principal em vez de criar uma tela nova."));
+    QCommandLineOption oSegundos({QStringLiteral("segundos"), QStringLiteral("seconds")}, T("Com --transmitir: encerra depois de N segundos."), QStringLiteral("n"));
+    cli.addOptions({oJanela, oHost, oEspelhar, oSegundos});
+    sobre.setupCommandLine(&cli);
+    cli.process(app);
+    sobre.processCommandLine(&cli);
+
+    // Modo de linha de comando (testes e atalhos): sem bandeja.
     if (cli.isSet(oHost)) {
+        auto *t = new Transmissao(&app);
         Aparelho a;
         a.host = cli.value(oHost);
         a.id = a.host;
-        a.nome = QStringLiteral("Teste");
-        OpcoesTransmissao o;
+        a.nome = a.host;
+        OpcoesTransmissao o = Preferencias::carregar().opcoes;
         o.monitorVirtual = !cli.isSet(oEspelhar);
-        QObject::connect(&t, &Transmissao::estadoMudou, [&](Transmissao::Estado e) {
-            qInfo() << "estado" << e;
+        QObject::connect(t, &Transmissao::estadoMudou, &app, [&app, t](Transmissao::Estado e) {
+            qInfo().noquote() << t->resumo().section(QLatin1Char('\n'), 0, 0);
             if (e == Transmissao::Estado::Parada)
                 app.quit();
         });
-        QObject::connect(&t, &Transmissao::erro, [](const QString &m) { qWarning().noquote() << "ERRO:" << m; });
-        QObject::connect(&t, &Transmissao::aviso, [](const QString &a, const QString &b) { qInfo().noquote() << "aviso:" << a << b; });
-        QTimer resumo;
-        QObject::connect(&resumo, &QTimer::timeout, [&] { qInfo().noquote() << t.resumo(); });
-        resumo.start(3000);
+        QObject::connect(t, &Transmissao::erro, [](const QString &m) { qWarning().noquote() << T("Erro:") << m; });
+        QObject::connect(t, &Transmissao::aviso, [](const QString &a, const QString &b) { qInfo().noquote() << a << b; });
+        auto *resumo = new QTimer(&app);
+        QObject::connect(resumo, &QTimer::timeout, [t] { qInfo().noquote() << t->resumo().replace(QLatin1Char('\n'), QStringLiteral(" — ")); });
+        resumo->start(3000);
         if (cli.isSet(oSegundos))
-            QTimer::singleShot(cli.value(oSegundos).toInt() * 1000, &app, [&] { t.parar(); });
-        t.iniciar(a, o);
+            QTimer::singleShot(cli.value(oSegundos).toInt() * 1000, t, &Transmissao::parar);
+        t->iniciar(a, o);
         return app.exec();
     }
-    return 0;
+
+    // Uma instância só: abrir de novo mostra a janela da que já está rodando.
+    KDBusService servico(KDBusService::Unique);
+    Bandeja bandeja;
+    QObject::connect(&servico, &KDBusService::activateRequested, &bandeja, [&bandeja](const QStringList &, const QString &) {
+        bandeja.mostrarJanela();
+    });
+    const Preferencias p = Preferencias::carregar();
+    bandeja.iniciar(cli.isSet(oJanela) || !p.iniciarOculto);
+
+    // TRANSMITIR_CAPTURA=pasta: grava a janela (cada aba) e o ícone em PNG e sai.
+    // Serve para as capturas do README e para testar a interface sem mexer na sessão.
+    const QString captura = qEnvironmentVariable("TRANSMITIR_CAPTURA");
+    if (!captura.isEmpty())
+        QTimer::singleShot(2500, &app, [&bandeja, captura] {
+            bandeja.capturar(captura);
+            qApp->quit();
+        });
+    return app.exec();
 }
