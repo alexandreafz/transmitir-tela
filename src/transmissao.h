@@ -69,6 +69,8 @@ public:
 
     void iniciar(const Aparelho &a, const OpcoesTransmissao &o);
     void parar();
+    /** Igual a parar(), anotando no registro quem pediu. */
+    void pararPor(const QString &motivo);
 
     Estado estado() const { return m_estado; }
     Aparelho aparelho() const { return m_aparelho; }
@@ -131,6 +133,7 @@ private:
     quint64 m_quadrosAntes = 0;
     int m_segundosSemConfirmacao = 0;
     int m_segundosRegistro = 0;
+    QString m_motivoParada;
     EmissorRtp::Estatisticas m_regAnt;
     uint m_cookieTela = 0;
     uint m_cookieEnergia = 0;

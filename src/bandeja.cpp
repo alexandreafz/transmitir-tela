@@ -74,7 +74,7 @@ Bandeja::Bandeja(QObject *parent)
 
 Bandeja::~Bandeja()
 {
-    m_transmissao->parar();
+    m_transmissao->pararPor(QStringLiteral("programa fechado"));
     delete m_janela;
 }
 
@@ -82,7 +82,7 @@ void Bandeja::iniciar(bool mostrarJanela)
 {
     m_janela = new Janela(m_descoberta, m_transmissao, &m_prefs);
     connect(m_janela, &Janela::transmitirPara, this, &Bandeja::transmitir);
-    connect(m_janela, &Janela::pararPedido, m_transmissao, &Transmissao::parar);
+    connect(m_janela, &Janela::pararPedido, m_transmissao, [this] { m_transmissao->pararPor(QStringLiteral("botão Parar da janela")); });
     montarMenu();
     redesenhar();
     m_descoberta->iniciar();
@@ -93,7 +93,7 @@ void Bandeja::iniciar(bool mostrarJanela)
 void Bandeja::transmitir(const Aparelho &a)
 {
     if (m_transmissao->estado() != Transmissao::Estado::Parada && m_transmissao->aparelho() == a) {
-        m_transmissao->parar();
+        m_transmissao->pararPor(QStringLiteral("TV já em uso clicada de novo (Transmitir ou menu)"));
         return;
     }
     m_transmissao->iniciar(a, m_prefs.opcoes);
@@ -137,7 +137,7 @@ void Bandeja::montarMenu()
     m_acaoEstado->setEnabled(false);
     m_menu->addSeparator();
     m_menuTvs = m_menu->addMenu(QIcon::fromTheme(QStringLiteral("video-television")), T("Transmitir para"));
-    m_acaoParar = m_menu->addAction(QIcon::fromTheme(QStringLiteral("media-playback-stop")), T("Parar transmissão"), m_transmissao, &Transmissao::parar);
+    m_acaoParar = m_menu->addAction(QIcon::fromTheme(QStringLiteral("media-playback-stop")), T("Parar transmissão"), m_transmissao, [this] { m_transmissao->pararPor(QStringLiteral("Parar transmissão, no menu da bandeja")); });
     m_menu->addAction(QIcon::fromTheme(QStringLiteral("view-refresh")), T("Procurar TVs Miracast"), m_descoberta, &Descoberta::buscarMiracast);
     m_menu->addSeparator();
     m_menu->addAction(QIcon::fromTheme(QStringLiteral("window-new")), T("Abrir"), this, [this] { m_janela->mostrar(); });

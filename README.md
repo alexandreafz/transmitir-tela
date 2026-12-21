@@ -36,7 +36,7 @@ Written in C++/Qt 6 and KDE Frameworks, it lives in the Plasma system tray.
 Get the `.deb` from the [latest release](https://github.com/alexandreafz/transmitir-tela/releases/latest) and install it:
 
 ```sh
-sudo apt install ./transmitir-tela_0.1.6-1_amd64.deb
+sudo apt install ./transmitir-tela_0.1.7-1_amd64.deb
 ```
 
 Requires KDE Plasma 6 on **Wayland**.
@@ -123,7 +123,7 @@ Feito em C++/Qt 6 e KDE Frameworks, fica na bandeja do Plasma.
 Pegue o `.deb` na [versão mais recente](https://github.com/alexandreafz/transmitir-tela/releases/latest) e instale:
 
 ```sh
-sudo apt install ./transmitir-tela_0.1.6-1_amd64.deb
+sudo apt install ./transmitir-tela_0.1.7-1_amd64.deb
 ```
 
 Requer KDE Plasma 6 em **Wayland**.

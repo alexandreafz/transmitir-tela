@@ -422,7 +422,16 @@ void EmissorTs::enviarRtp(const uint8_t *dados, int tam)
     qToBigEndian<quint32>(m_ssrc, h + 8);
     pk.append(h, 12);
     pk.append(reinterpret_cast<const char *>(dados), tam);
-    m_sock.writeDatagram(pk, m_destino, m_porta);
+    ++m_pacotes;
+    m_bytes += quint64(pk.size());
+    if (m_sock.writeDatagram(pk, m_destino, m_porta) != pk.size())
+        ++m_falhas;
+}
+
+QString EmissorTs::resumo() const
+{
+    return QStringLiteral("quadros %1 (chave %2) pacotes %3 bytes %4 não enviados %5")
+        .arg(m_quadros).arg(m_chaves).arg(m_pacotes).arg(m_bytes).arg(m_falhas);
 }
 
 void EmissorTs::video(const QByteArray &annexB, bool chave, qint64 instanteUs)
@@ -438,8 +447,11 @@ void EmissorTs::video(const QByteArray &annexB, bool chave, qint64 instanteUs)
     p->stream_index = m_sv->index;
     // +0,1 s: dá margem para o PCR vir antes do primeiro quadro
     p->pts = p->dts = (instanteUs - m_inicioUs) * 9 / 100 + 9000;
-    if (chave)
+    ++m_quadros;
+    if (chave) {
+        ++m_chaves;
         p->flags |= AV_PKT_FLAG_KEY;
+    }
     av_write_frame(m_fmt, p);
     av_packet_free(&p);
     avio_flush(m_io);
@@ -610,7 +622,7 @@ void SessaoWfd::lerDados()
         m_buffer.remove(0, fim + 4 + tamCorpo);
         if (qEnvironmentVariableIsSet("TRANSMITIR_DEBUG"))
             qDebug().noquote() << "RTSP <<" << cab << corpo;
-        if (m_etapa != Etapa::Tocando)
+        if (m_etapa != Etapa::Tocando || !cab.startsWith("GET_PARAMETER")) // o "ainda está aí?" da TV só enche o registro
             Registro::escrever(QStringLiteral("Miracast << %1 | %2").arg(QString::fromLatin1(cab.left(cab.indexOf('\r'))),
                                                                         QString::fromLatin1(corpo.left(600)).simplified()));
         tratarMensagem(cab, corpo);

@@ -97,6 +97,7 @@ public:
     EmissorTs(const QHostAddress &destino, quint16 porta, const QSize &tamanho, bool aac, QObject *parent = nullptr);
     ~EmissorTs() override;
     bool ok() const { return m_ok; }
+    QString resumo() const; // contadores para o registro
     void video(const QByteArray &annexB, bool chave, qint64 instanteUs);
     /** PCM s16 intercalado, 48 kHz estéreo. */
     void audio(const QByteArray &pcm, qint64 instanteUs);
@@ -119,6 +120,7 @@ private:
     qint64 m_amostrasAudio = 0;
     quint16 m_seq = 0;
     quint32 m_ssrc = 0;
+    quint64 m_quadros = 0, m_chaves = 0, m_pacotes = 0, m_bytes = 0, m_falhas = 0;
     bool m_ok = false;
     bool m_cabecalho = false;
 };

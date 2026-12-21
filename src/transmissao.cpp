@@ -75,7 +75,7 @@ QSize Transmissao::tamanhoEspelho() const
 
 void Transmissao::iniciar(const Aparelho &a, const OpcoesTransmissao &o)
 {
-    parar();
+    pararPor(QStringLiteral("outra transmissão pedida"));
     m_aparelho = a;
     m_opcoes = o;
     m_tentativas = 0;
@@ -111,13 +111,14 @@ void Transmissao::criarTela(const QSize &pixels)
             comecarCodificar();
     });
     connect(m_monitor.get(), &MonitorVirtual::falhou, this, [this](const QString &motivo) {
+        Registro::escrever(QStringLiteral("tela: o KWin recusou (%1)").arg(motivo));
         Q_EMIT erro(motivo);
-        QTimer::singleShot(0, this, &Transmissao::parar);
+        QTimer::singleShot(0, this, [this] { pararPor(QStringLiteral("a tela não pôde ser criada")); });
     });
     connect(m_monitor.get(), &MonitorVirtual::fechado, this, [this] {
         // O KWin removeu a tela (ex.: desativada nas Configurações de telas).
         Q_EMIT aviso(T("Transmissão encerrada"), T("A tela da TV foi removida pelo sistema."));
-        QTimer::singleShot(0, this, &Transmissao::parar);
+        QTimer::singleShot(0, this, [this] { pararPor(QStringLiteral("o KWin removeu a tela da TV")); });
     });
 
     if (m_opcoes.monitorVirtual) {
@@ -201,7 +202,7 @@ void Transmissao::conectarMiracast()
     m_wfd = std::make_unique<SessaoWfd>();
     if (!m_wfd->escutar(7236)) {
         Q_EMIT erro(T("A porta 7236 (RTSP do Miracast) já está em uso por outro programa."));
-        QTimer::singleShot(0, this, &Transmissao::parar);
+        QTimer::singleShot(0, this, [this] { pararPor(QStringLiteral("porta 7236 ocupada")); });
         return;
     }
     connect(m_wfd.get(), &SessaoWfd::negociada, this, [this] {
@@ -245,6 +246,8 @@ void Transmissao::aoMiracastTocar()
         aoSessaoCaiu(T("Não foi possível preparar o vídeo MPEG-TS."), false);
         return;
     }
+    m_segundosRegistro = 0;
+    m_vigia.start();
     comecouTransmitir();
 }
 
@@ -371,7 +374,7 @@ void Transmissao::aoSessaoCaiu(const QString &motivo, bool podeReconectar)
         Q_EMIT erro(T("Não foi possível transmitir para %1: %2").arg(m_aparelho.nome, motivo));
     else
         Q_EMIT aviso(T("Transmissão encerrada"), motivo);
-    QTimer::singleShot(0, this, &Transmissao::parar);
+    QTimer::singleShot(0, this, [this, motivo] { pararPor(motivo); });
 }
 
 QString Transmissao::wifi()
@@ -404,6 +407,13 @@ QString Transmissao::resumoEstatisticas()
 
 void Transmissao::vigiar()
 {
+    if (m_estado == Estado::Transmitindo && m_ts) {
+        if (++m_segundosRegistro >= 5) {
+            m_segundosRegistro = 0;
+            Registro::escrever(QStringLiteral("Miracast: %1 | %2").arg(m_ts->resumo(), wifi()));
+        }
+        return;
+    }
     if (m_estado != Estado::Transmitindo || !m_emissor)
         return;
     const auto est = m_emissor->estatisticas();
@@ -428,11 +438,18 @@ void Transmissao::vigiar()
     }
 }
 
+void Transmissao::pararPor(const QString &motivo)
+{
+    m_motivoParada = motivo;
+    parar();
+}
+
 void Transmissao::parar()
 {
     const bool estava = m_estado != Estado::Parada;
     if (estava)
-        Registro::escrever(QStringLiteral("parada (%1)").arg(m_aparelho.nome));
+        Registro::escrever(QStringLiteral("parada (%1): %2").arg(m_aparelho.nome, m_motivoParada.isEmpty() ? QStringLiteral("sem motivo anotado") : m_motivoParada));
+    m_motivoParada.clear();
     m_estado = Estado::Parada; // antes de tudo: os sinais abaixo ignoram Parada
     m_reconexao.stop();
     desmontarSessao();
