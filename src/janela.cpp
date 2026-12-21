@@ -358,9 +358,12 @@ QWidget *Janela::criarAbaAjuda()
         "as respostas voltam pela mesma conexão, que o ufw já deixa passar. "
         "A descoberta usa mDNS (UDP 5353), que as regras padrão do ufw já permitem. "
         "Se a TV não aparecer na lista mesmo ligada, rode: <code>sudo ufw allow 5353/udp</code></p>"
-        "<p><b>Miracast: precisa liberar</b> a porta 7236/tcp (a TV conecta no computador para negociar o vídeo) "
-        "a 19001/udp (relatório de recepção da TV) e o DHCP/DNS da conexão Wi-Fi Direct. Os comandos estão abaixo; o botão <i>Liberar agora</i> roda todos "
-        "(pede a senha de administrador).</p>"));
+        "<p><b>Miracast: precisa liberar.</b></p><ul>"
+        "<li><b>7236/tcp</b>: a TV conecta no computador para negociar o vídeo. Sem ela não funciona.</li>"
+        "<li><b>19001/udp</b>: a TV avisa se está recebendo bem o vídeo.</li>"
+        "<li><b>67/udp e 53/udp</b>: endereço e nomes da rede direta. Só são usadas quando é o computador que cria a rede; normalmente quem cria é a TV.</li>"
+        "<li><b>9999/tcp</b>: esta é <i>recusada</i>, não liberada. TVs Samsung tentam essa porta, que o programa não usa; assim recebem a resposta na hora.</li></ul>"
+        "<p>Os comandos estão abaixo; o botão <i>Liberar agora</i> roda todos (pede a senha de administrador).</p>"));
     l->addWidget(texto, 1);
 
     auto *cmds = new QPlainTextEdit(comandosUfw());

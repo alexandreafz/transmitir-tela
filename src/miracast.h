@@ -73,6 +73,7 @@ private:
 
     void procurarPar();
     void ativar(const QString &par);
+    void pedirRedeDaTv();
 
     QString m_mac;
     QString m_dispositivo;
@@ -81,6 +82,7 @@ private:
     QTimer m_procura;
     QTimer m_acompanhar;
     QString m_ativa;
+    bool m_pediuRede = false;     // já pediu para a TV criar a rede nesta tentativa
     bool m_conectada = false;
     QTimer m_prazo;
 };
