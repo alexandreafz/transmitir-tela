@@ -1,5 +1,6 @@
 // sessaocast.cpp - ver sessaocast.h
 #include "sessaocast.h"
+#include "registro.h"
 
 #include <QJsonArray>
 #include <QRandomGenerator>
@@ -82,8 +83,9 @@ void SessaoCast::iniciar(const QString &host, quint16 porta, const ParametrosCas
 
     m_canal.conectar(host, porta);
 
-    // Se nada acontecer em 15 s (ex.: o usuário não aceitou na TV), desiste.
-    QTimer::singleShot(15000, this, [this] {
+    // Se nada acontecer em 60 s, desiste. TVs como as Samsung pedem confirmação na
+    // tela na primeira vez, e quem está usando precisa de tempo para achar o controle.
+    QTimer::singleShot(60000, this, [this] {
         if (!m_ativa && !m_encerrando && m_portaUdp == 0) {
             Q_EMIT falhou(T("O aparelho não aceitou o espelhamento a tempo."));
             encerrar();
@@ -142,6 +144,15 @@ void SessaoCast::aoMensagem(const QString &origem, const QString &ns, const QJso
                 Q_EMIT falhou(T("O aparelho fechou o espelhamento."));
             m_ativa = false;
         }
+        return;
+    }
+
+    if (ns == QLatin1String(Ns::Receptor) && tipo == QLatin1String("LAUNCH_STATUS")) {
+        // USER_PENDING_AUTHORIZATION: esperando o usuário; USER_ALLOWED: aceitou.
+        const QString st = json.value(QStringLiteral("status")).toString();
+        Registro::escrever(QStringLiteral("abertura na TV: %1").arg(st));
+        if (st == QLatin1String("USER_PENDING_AUTHORIZATION"))
+            Q_EMIT aguardandoAceite();
         return;
     }
 

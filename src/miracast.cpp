@@ -1,5 +1,6 @@
 // miracast.cpp - ver miracast.h
 #include "miracast.h"
+#include "registro.h"
 
 #include <QDBusArgument>
 #include <QDBusConnection>
@@ -237,8 +238,9 @@ void ConexaoMiracast::conectar(const QString &par)
     m_prazo.start(45000);
 }
 
-void ConexaoMiracast::aoEstado(uint estado, uint)
+void ConexaoMiracast::aoEstado(uint estado, uint motivo)
 {
+    Registro::escrever(QStringLiteral("Miracast: Wi-Fi Direct estado %1 motivo %2").arg(estado).arg(motivo));
     // NM_ACTIVE_CONNECTION_STATE: 1 ativando, 2 ativa, 3 desativando, 4 desativada
     if (estado == 2 && !m_conectada) {
         m_conectada = true;
@@ -493,6 +495,7 @@ void SessaoWfd::aoConectar()
         Q_EMIT encerrada(T("A TV fechou a conexão de controle."), false);
     });
     m_etapa = Etapa::M1;
+    Registro::escrever(QStringLiteral("Miracast: a TV abriu o RTSP (%1)").arg(m_sock->peerAddress().toString()));
     enviarPedido(QStringLiteral("OPTIONS"), QStringLiteral("*"), {}, {{"Require", "org.wfa.wfd1.0"}});
 }
 
@@ -548,6 +551,9 @@ void SessaoWfd::lerDados()
         m_buffer.remove(0, fim + 4 + tamCorpo);
         if (qEnvironmentVariableIsSet("TRANSMITIR_DEBUG"))
             qDebug().noquote() << "RTSP <<" << cab << corpo;
+        if (m_etapa != Etapa::Tocando)
+            Registro::escrever(QStringLiteral("Miracast << %1 | %2").arg(QString::fromLatin1(cab.left(cab.indexOf('\r'))),
+                                                                        QString::fromLatin1(corpo.left(600)).simplified()));
         tratarMensagem(cab, corpo);
     }
 }
@@ -595,6 +601,7 @@ void SessaoWfd::tratarMensagem(const QByteArray &cabecalho, const QByteArray &co
                                   "wfd_audio_codecs: " + QByteArray(m_aac ? "AAC 00000001 00" : "none") + "\r\n"
                                   "wfd_presentation_URL: " + urlApresentacao().toLatin1() + " none\r\n"
                                   "wfd_client_rtp_ports: RTP/AVP/UDP;unicast " + QByteArray::number(m_portaRtp) + " 0 mode=play\r\n";
+            Registro::escrever(QStringLiteral("Miracast >> %1").arg(QString::fromLatin1(m4).simplified()));
             enviarPedido(QStringLiteral("SET_PARAMETER"), QStringLiteral("rtsp://localhost/wfd1.0"), m4);
         } else if (metodo == QLatin1String("SET_PARAMETER") && m_etapa == Etapa::M4) {
             m_etapa = Etapa::M5;

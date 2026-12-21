@@ -145,6 +145,9 @@ void Transmissao::conectarCast()
 {
     m_sessao = std::make_unique<SessaoCast>();
     connect(m_sessao.get(), &SessaoCast::pronta, this, &Transmissao::aoCastPronto);
+    connect(m_sessao.get(), &SessaoCast::aguardandoAceite, this, [this] {
+        Q_EMIT aviso(T("Confirme na TV"), T("%1 está perguntando se aceita a transmissão. Escolha Permitir com o controle remoto.").arg(m_aparelho.nome));
+    });
     connect(m_sessao.get(), &SessaoCast::falhou, this, [this](const QString &m) { aoSessaoCaiu(m, true); });
     connect(m_sessao.get(), &SessaoCast::encerrada, this, [this](bool naTv) {
         aoSessaoCaiu(naTv ? T("A transmissão foi encerrada na TV.") : T("A conexão com a TV caiu."), !naTv);
@@ -202,7 +205,17 @@ void Transmissao::conectarMiracast()
     });
     connect(m_wfd.get(), &SessaoWfd::encerrada, this, [this](const QString &m, bool naTv) { aoSessaoCaiu(m, !naTv); });
 
+    Registro::escrever(QStringLiteral("Miracast: conectando por Wi-Fi Direct a %1").arg(m_aparelho.nome));
     m_p2p = std::make_unique<ConexaoMiracast>();
+    // Ligada no Wi-Fi Direct, a TV fica preta até abrir o RTSP; sem isto, ficaria assim para sempre.
+    connect(m_p2p.get(), &ConexaoMiracast::conectada, m_wfd.get(), [this] {
+        QTimer::singleShot(30000, m_wfd.get(), [this] {
+            if (m_estado != Estado::Transmitindo && m_wfd)
+                aoSessaoCaiu(m_wfd->enderecoTv().isNull()
+                                 ? T("A TV conectou por Wi-Fi Direct, mas não abriu a porta 7236 do computador. Veja o firewall na aba Ajuda.")
+                                 : T("A TV não concluiu a negociação Miracast."), true);
+        });
+    });
     connect(m_p2p.get(), &ConexaoMiracast::falhou, this, [this](const QString &m) { aoSessaoCaiu(m, true); });
     connect(m_p2p.get(), &ConexaoMiracast::caiu, this, [this] { aoSessaoCaiu(T("A conexão Wi-Fi Direct com a TV caiu."), true); });
     m_p2p->conectar(m_aparelho.host);
@@ -371,6 +384,8 @@ void Transmissao::vigiar()
 void Transmissao::parar()
 {
     const bool estava = m_estado != Estado::Parada;
+    if (estava)
+        Registro::escrever(QStringLiteral("parada (%1)").arg(m_aparelho.nome));
     m_estado = Estado::Parada; // antes de tudo: os sinais abaixo ignoram Parada
     m_reconexao.stop();
     desmontarSessao();

@@ -202,5 +202,9 @@ void CanalCast::tratar(const QByteArray &d)
     if (qEnvironmentVariableIsSet("TRANSMITIR_DEBUG"))
         qDebug().noquote() << "<<" << origem << ns << carga.left(800);
     Registro::escrever(QStringLiteral("TV disse: %1 %2").arg(ns.section(u'.', -1), json.value(QStringLiteral("type")).toString()));
+    // O estado do receptor e o fechamento dizem por que a TV encerrou (outro app, tempo, usuário...).
+    const QString tipoMsg = json.value(QStringLiteral("type")).toString();
+    if (tipoMsg == QLatin1String("RECEIVER_STATUS") || tipoMsg == QLatin1String("CLOSE"))
+        Registro::escrever(QStringLiteral("  detalhe: %1").arg(QString::fromUtf8(carga.left(900))));
     Q_EMIT mensagem(origem, ns, json);
 }

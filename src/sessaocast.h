@@ -53,7 +53,9 @@ public:
     QSize telaReceptor() const { return m_telaReceptor; }
 
 Q_SIGNALS:
-    void pronta();                       // ANSWER aceito: pode mandar RTP
+    void pronta();
+    /** A TV está perguntando ao usuário se aceita a transmissão. */
+    void aguardandoAceite();                       // ANSWER aceito: pode mandar RTP
     void falhou(const QString &motivo);
     /** A sessão acabou. `naTv`: fechada no aparelho (voltar, outro app, outro emissor);
      *  senão a conexão caiu (rede) e vale tentar reconectar. */
