@@ -232,7 +232,7 @@ void SessaoCast::enviarOferta()
     QJsonObject v = base(m_video, QStringLiteral("video_source"));
     v.insert(QStringLiteral("codecName"), QStringLiteral("h264"));
     v.insert(QStringLiteral("channels"), 1);
-    v.insert(QStringLiteral("maxFrameRate"), QStringLiteral("%1000/1000").arg(m_param.quadrosPorSegundo));
+    v.insert(QStringLiteral("maxFrameRate"), QString::number(m_param.quadrosPorSegundo * 1000) + QStringLiteral("/1000"));
     v.insert(QStringLiteral("maxBitRate"), m_param.bitrateMaximo);
     v.insert(QStringLiteral("resolutions"),
              QJsonArray{QJsonObject{{QStringLiteral("width"), m_param.resolucao.width()},

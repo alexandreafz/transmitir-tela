@@ -97,6 +97,8 @@ private:
     void aoAudio(const QByteArray &pcm, qint64 instanteUs);
     void inibir(bool sim);
     void vigiar();
+    void preencherSilencio();
+    void enviarPcm(const QByteArray &pcm, qint64 instanteUs);
     QString resumoEstatisticas();
     static QString wifi();
     QSize tamanhoEspelho() const;
@@ -123,6 +125,8 @@ private:
     int m_tentativas = 0;
     QTimer m_reconexao;
     QTimer m_vigia;
+    QTimer m_silencio;            // completa o som com silêncio quando nada toca
+    qint64 m_audioAteUs = 0;      // até onde a faixa de som já foi preenchida
     quint64 m_ultimasConfirmacoes = 0;
     quint64 m_quadrosAntes = 0;
     int m_segundosSemConfirmacao = 0;

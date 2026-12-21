@@ -53,8 +53,9 @@ class ConexaoMiracast : public QObject {
 public:
     explicit ConexaoMiracast(QObject *parent = nullptr);
     ~ConexaoMiracast() override;
-    /** `par`: caminho D-Bus do par (Aparelho::host no caso Miracast). */
-    void conectar(const QString &par);
+    /** `mac`: endereço Wi-Fi Direct da TV. O caminho D-Bus do par muda a cada busca,
+     *  então é procurado de novo na hora de conectar. */
+    void conectar(const QString &mac);
     void desconectar();
 
 public Q_SLOTS:
@@ -68,6 +69,15 @@ Q_SIGNALS:
 private:
     void aoEstado(uint estado, uint motivo);
 
+    void procurarPar();
+    void ativar(const QString &par);
+
+    QString m_mac;
+    QString m_dispositivo;
+    uint m_estadoDispositivo = 0;
+    int m_tentativasPar = 0;
+    QTimer m_procura;
+    QTimer m_acompanhar;
     QString m_ativa;
     bool m_conectada = false;
     QTimer m_prazo;

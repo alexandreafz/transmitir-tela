@@ -110,4 +110,5 @@ const Par PARES[] = {
     {"%1 está perguntando se aceita a transmissão. Escolha Permitir com o controle remoto.", "%1 is asking whether to accept the cast. Choose Allow with the remote control."},
     {"A TV conectou por Wi-Fi Direct, mas não abriu a porta 7236 do computador. Veja o firewall na aba Ajuda.", "The TV connected over Wi-Fi Direct but did not reach port 7236 on the computer. See the firewall section in the Help tab."},
     {"A TV não concluiu a negociação Miracast.", "The TV did not finish the Miracast negotiation."},
+    {"A TV não apareceu no Wi-Fi Direct. Abra o espelhamento de tela na TV e tente de novo.", "The TV did not show up on Wi-Fi Direct. Open screen mirroring on the TV and try again."},
 };

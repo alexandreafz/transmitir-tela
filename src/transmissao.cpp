@@ -37,6 +37,9 @@ Transmissao::Transmissao(QObject *parent)
     connect(&m_reconexao, &QTimer::timeout, this, &Transmissao::conectarAparelho);
     m_vigia.setInterval(1000);
     connect(&m_vigia, &QTimer::timeout, this, &Transmissao::vigiar);
+    m_silencio.setInterval(20);
+    m_silencio.setTimerType(Qt::PreciseTimer);
+    connect(&m_silencio, &QTimer::timeout, this, &Transmissao::preencherSilencio);
 }
 
 Transmissao::~Transmissao()
@@ -157,7 +160,13 @@ void Transmissao::conectarCast()
     p.resolucao = m_tamanhoTela;
     p.quadrosPorSegundo = m_opcoes.quadrosPorSegundo;
     p.bitrateMaximo = m_opcoes.bitrateMaximo;
-    p.atrasoMs = m_opcoes.atrasoMs;
+    // 60 ms (o padrão) só foi aprovado no Mi Box. Nos outros, se o usuário não escolheu
+    // outro valor, usa os 400 ms que o openscreen usa por padrão.
+    if (m_opcoes.atrasoMs == OpcoesTransmissao().atrasoMs && !m_aparelho.modelo.startsWith(QLatin1String("MIBOX")))
+        p.atrasoMs = 400;
+    else
+        p.atrasoMs = m_opcoes.atrasoMs;
+    Registro::escrever(QStringLiteral("Cast: modelo %1, atraso %2 ms").arg(m_aparelho.modelo).arg(p.atrasoMs));
     p.audio = m_audio != nullptr;
     m_sessao->iniciar(m_aparelho.host, m_aparelho.porta, p);
 }
@@ -179,8 +188,8 @@ void Transmissao::aoCastPronto()
     m_segundosSemConfirmacao = 0;
     m_segundosRegistro = 0;
     m_regAnt = {};
-    Registro::escrever(QStringLiteral("sessão Cast pronta: %1:%2, atraso pedido %3 ms, %4 qps, áudio %5")
-                           .arg(m_sessao->host()).arg(m_sessao->portaUdp()).arg(m_opcoes.atrasoMs)
+    Registro::escrever(QStringLiteral("sessão Cast pronta: %1:%2, %3 qps, áudio %4")
+                           .arg(m_sessao->host()).arg(m_sessao->portaUdp())
                            .arg(m_opcoes.quadrosPorSegundo).arg(m_fluxoAudio >= 0 ? QStringLiteral("sim") : QStringLiteral("não")));
     m_vigia.start();
     comecouTransmitir();
@@ -218,7 +227,7 @@ void Transmissao::conectarMiracast()
     });
     connect(m_p2p.get(), &ConexaoMiracast::falhou, this, [this](const QString &m) { aoSessaoCaiu(m, true); });
     connect(m_p2p.get(), &ConexaoMiracast::caiu, this, [this] { aoSessaoCaiu(T("A conexão Wi-Fi Direct com a TV caiu."), true); });
-    m_p2p->conectar(m_aparelho.host);
+    m_p2p->conectar(m_aparelho.id);
 }
 
 void Transmissao::aoMiracastTocar()
@@ -239,6 +248,8 @@ void Transmissao::comecouTransmitir()
     const bool reconexao = m_estado == Estado::Reconectando;
     m_tentativas = 0;
     mudar(Estado::Transmitindo);
+    m_audioAteUs = 0;
+    m_silencio.start();
     if (reconexao)
         Q_EMIT aviso(T("Transmissão retomada"), T("Reconectado a %1.").arg(m_aparelho.nome));
 }
@@ -269,6 +280,32 @@ void Transmissao::aoAudio(const QByteArray &pcm, qint64 instanteUs)
 {
     if (m_estado != Estado::Transmitindo)
         return;
+    m_audioAteUs = qMax(m_audioAteUs, instanteUs) + qint64(pcm.size() / 4) * 1'000'000 / 48000;
+    enviarPcm(pcm, instanteUs);
+}
+
+void Transmissao::preencherSilencio()
+{
+    // O PipeWire suspende a saída "TV: ..." quando nada toca e o som para de chegar.
+    // Prometemos uma faixa de som à TV: há receptores que não mostram a imagem
+    // enquanto ela não começa. Então o vazio vira silêncio, sem buracos no tempo.
+    if (m_estado != Estado::Transmitindo || !m_audio)
+        return;
+    const qint64 agora = EmissorRtp::agoraUs();
+    if (agora - m_audioAteUs < 60'000)
+        return; // há som de verdade chegando
+    if (agora - m_audioAteUs > 500'000)
+        m_audioAteUs = agora - 40'000; // começo da sessão ou pausa longa do programa
+    const qint64 falta = (agora - 30'000 - m_audioAteUs) / 10'000; // blocos de 10 ms
+    if (falta <= 0)
+        return;
+    const qint64 instante = m_audioAteUs;
+    m_audioAteUs += falta * 10'000;
+    enviarPcm(QByteArray(int(falta) * 480 * 4, char(0)), instante);
+}
+
+void Transmissao::enviarPcm(const QByteArray &pcm, qint64 instanteUs)
+{
     if (m_emissor && m_fluxoAudio >= 0 && m_opus) {
         for (const auto &[pacote, instante] : m_opus->codificar(pcm, instanteUs))
             m_emissor->enviarQuadro(m_fluxoAudio, pacote, true, instante);
@@ -280,6 +317,7 @@ void Transmissao::aoAudio(const QByteArray &pcm, qint64 instanteUs)
 void Transmissao::desmontarSessao()
 {
     m_vigia.stop();
+    m_silencio.stop();
     m_emissor.reset();
     m_ts.reset();
     m_fluxoVideo = m_fluxoAudio = -1;
@@ -305,6 +343,7 @@ void Transmissao::aoSessaoCaiu(const QString &motivo, bool podeReconectar)
     if (m_estado == Estado::Parada)
         return;
     m_vigia.stop();
+    m_silencio.stop();
     Registro::escrever(QStringLiteral("caiu: %1 | %2%3").arg(motivo, resumoEstatisticas(),
                                                             podeReconectar ? QString() : QStringLiteral(" | sem reconexão")));
     m_emissor.reset();

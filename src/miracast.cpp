@@ -170,6 +170,17 @@ ConexaoMiracast::ConexaoMiracast(QObject *parent)
             Q_EMIT falhou(T("A TV não aceitou a conexão Wi-Fi Direct a tempo (confirme na TV, se ela pedir)."));
         }
     });
+    m_procura.setInterval(1000);
+    connect(&m_procura, &QTimer::timeout, this, &ConexaoMiracast::procurarPar);
+    // Etapas do NetworkManager (40 preparando, 50 configurando, 70 IP, 80 checando, 100 ativo).
+    m_acompanhar.setInterval(500);
+    connect(&m_acompanhar, &QTimer::timeout, this, [this] {
+        const uint e = propriedade(m_dispositivo, QStringLiteral("org.freedesktop.NetworkManager.Device"), QStringLiteral("State")).toUInt();
+        if (e != m_estadoDispositivo) {
+            m_estadoDispositivo = e;
+            Registro::escrever(QStringLiteral("Miracast: placa Wi-Fi Direct no estado %1").arg(e));
+        }
+    });
 }
 
 ConexaoMiracast::~ConexaoMiracast()
@@ -177,7 +188,7 @@ ConexaoMiracast::~ConexaoMiracast()
     desconectar();
 }
 
-void ConexaoMiracast::conectar(const QString &par)
+void ConexaoMiracast::conectar(const QString &mac)
 {
     // Achar o dispositivo wifi-p2p (o par pertence a ele).
     QString dispositivo;
@@ -192,7 +203,35 @@ void ConexaoMiracast::conectar(const QString &par)
         Q_EMIT falhou(T("Este computador não tem Wi-Fi Direct disponível no NetworkManager."));
         return;
     }
-    const QString mac = propriedade(par, kPar, QStringLiteral("HwAddress")).toString();
+    m_dispositivo = dispositivo;
+    m_mac = mac;
+    m_tentativasPar = 0;
+    procurarPar();
+}
+
+void ConexaoMiracast::procurarPar()
+{
+    for (const QDBusObjectPath &p : listaCaminhos(propriedade(m_dispositivo, kP2p, QStringLiteral("Peers"))))
+        if (propriedade(p.path(), kPar, QStringLiteral("HwAddress")).toString().compare(m_mac, Qt::CaseInsensitive) == 0) {
+            m_procura.stop();
+            ativar(p.path());
+            return;
+        }
+    if (m_tentativasPar++ == 0) {
+        Registro::escrever(QStringLiteral("Miracast: a TV saiu da lista do Wi-Fi Direct; procurando de novo"));
+        QDBusInterface dev(kNm, m_dispositivo, kP2p, QDBusConnection::systemBus());
+        dev.asyncCall(QStringLiteral("StartFind"), QVariantMap{{QStringLiteral("timeout"), 30}});
+        m_procura.start();
+    } else if (m_tentativasPar > 30) {
+        m_procura.stop();
+        Q_EMIT falhou(T("A TV não apareceu no Wi-Fi Direct. Abra o espelhamento de tela na TV e tente de novo."));
+    }
+}
+
+void ConexaoMiracast::ativar(const QString &par)
+{
+    const QString mac = m_mac;
+    const QString dispositivo = m_dispositivo;
 
     // WFD IEs de fonte com o RTSP na porta 7236 (os mesmos do gnome-network-displays).
     const QByteArray ies("\x00\x00\x06\x00\x90\x1c\x44\x00\xc8", 9);
@@ -236,6 +275,8 @@ void ConexaoMiracast::conectar(const QString &par)
         aoEstado(estado, 0);
     });
     m_prazo.start(45000);
+    m_estadoDispositivo = 0;
+    m_acompanhar.start();
 }
 
 void ConexaoMiracast::aoEstado(uint estado, uint motivo)
@@ -260,6 +301,8 @@ void ConexaoMiracast::aoEstado(uint estado, uint motivo)
 
 void ConexaoMiracast::desconectar()
 {
+    m_procura.stop();
+    m_acompanhar.stop();
     m_prazo.stop();
     if (m_ativa.isEmpty())
         return;
