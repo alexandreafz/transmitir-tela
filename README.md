@@ -42,7 +42,7 @@ sudo apt install ./transmitir-tela_0.1.10-1_amd64.deb
 Requires KDE Plasma 6 on **Wayland**.
 
 > [!NOTE]
-> Cast Screen **was only tested on Debian 13.8** (KDE Plasma 6). It should work on other distributions and versions, but it was not tested. Google Cast was tested with a Xiaomi Mi Box; **Miracast was not tested on a real TV yet**.
+> Cast Screen **was only tested on Debian 13.8** (KDE Plasma 6). It should work on other distributions and versions, but it was not tested. Google Cast was tested with a Xiaomi Mi Box; Miracast was tested with one Samsung TV (65" Crystal UHD, DU7700), with the computer on a 2.4 GHz Wi-Fi network — on 5 GHz that TV did not join. **LG and other brands were not tested.** Miracast needs your user in the `netdev` group (check with `groups`) so that the TV can create the direct network; otherwise the computer creates it, and that Samsung leaves after 30 seconds.
 
 ### Firewall (ufw)
 
@@ -131,7 +131,7 @@ sudo apt install ./transmitir-tela_0.1.10-1_amd64.deb
 Requer KDE Plasma 6 em **Wayland**.
 
 > [!NOTE]
-> O Transmitir Tela **só foi testado no Debian 13.8** (KDE Plasma 6). Em outras distribuições e versões deve funcionar, mas não foi testado. O Google Cast foi testado com um Xiaomi Mi Box; **o Miracast ainda não foi testado numa TV de verdade**.
+> O Transmitir Tela **só foi testado no Debian 13.8** (KDE Plasma 6). Em outras distribuições e versões deve funcionar, mas não foi testado. O Google Cast foi testado com um Xiaomi Mi Box; O Miracast foi testado com uma TV Samsung (Crystal UHD de 65", DU7700), com o computador numa rede Wi-Fi de 2,4 GHz — em 5 GHz essa TV não entrava. **LG e outras marcas não foram testadas.** O Miracast precisa do seu usuário no grupo `netdev` (confira com `groups`) para que a TV crie a rede direta; sem isso é o computador que cria, e essa Samsung sai depois de 30 segundos.
 
 ### Firewall (ufw)
 
