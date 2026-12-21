@@ -78,6 +78,24 @@ int main(int argc, char **argv)
         return app.exec();
     }
 
+    // TRANSMITIR_TESTE_MIRACAST=segundos: espera a TV simulada (tools/tv_miracast_simulada.py)
+    // na porta 7236, sem Wi-Fi Direct.
+    if (qEnvironmentVariableIsSet("TRANSMITIR_TESTE_MIRACAST")) {
+        auto *t = new Transmissao(&app);
+        Aparelho a;
+        a.tipo = Aparelho::Tipo::Miracast;
+        a.nome = QStringLiteral("Teste");
+        OpcoesTransmissao o;
+        o.audioPadrao = false;
+        o.reconectar = false;
+        QTimer::singleShot(qEnvironmentVariableIntValue("TRANSMITIR_TESTE_MIRACAST") * 1000, &app, [t] {
+            t->parar();
+            QTimer::singleShot(300, qApp, &QCoreApplication::quit);
+        });
+        t->iniciar(a, o);
+        return app.exec();
+    }
+
     // TRANSMITIR_TESTE_CODIFICADOR=segundos: espelha a tela principal (sem TV) e mede
     // de quanto em quanto tempo o codificador gera quadros-chave. Diagnóstico.
     if (qEnvironmentVariableIsSet("TRANSMITIR_TESTE_CODIFICADOR")) {

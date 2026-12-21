@@ -227,6 +227,14 @@ void Transmissao::conectarMiracast()
     });
     connect(m_p2p.get(), &ConexaoMiracast::falhou, this, [this](const QString &m) { aoSessaoCaiu(m, true); });
     connect(m_p2p.get(), &ConexaoMiracast::caiu, this, [this] { aoSessaoCaiu(T("A conexão Wi-Fi Direct com a TV caiu."), true); });
+    if (qEnvironmentVariableIsSet("TRANSMITIR_TESTE_MIRACAST"))
+        return; // tools/tv_miracast_simulada.py conecta direto na porta 7236
+    // Visto numa Samsung DU7700 com placa Intel: com o Wi-Fi em 5 GHz a TV não entra na rede
+    // direta (que fica em 2,4 GHz); com o Wi-Fi em 2,4 GHz as duas dividem o canal e funciona.
+    const int mhz = ConexaoMiracast::frequenciaWifi();
+    Registro::escrever(QStringLiteral("Miracast: Wi-Fi normal em %1 MHz").arg(mhz));
+    if (mhz > 4000 && m_estado == Estado::Conectando)
+        Q_EMIT aviso(T("Wi-Fi em 5 GHz"), T("A conexão direta com a TV pode não completar. Se falhar, mude o Wi-Fi para a rede de 2,4 GHz."));
     m_p2p->conectar(m_aparelho.id);
 }
 

@@ -111,4 +111,7 @@ const Par PARES[] = {
     {"A TV conectou por Wi-Fi Direct, mas não abriu a porta 7236 do computador. Veja o firewall na aba Ajuda.", "The TV connected over Wi-Fi Direct but did not reach port 7236 on the computer. See the firewall section in the Help tab."},
     {"A TV não concluiu a negociação Miracast.", "The TV did not finish the Miracast negotiation."},
     {"A TV não apareceu no Wi-Fi Direct. Abra o espelhamento de tela na TV e tente de novo.", "The TV did not show up on Wi-Fi Direct. Open screen mirroring on the TV and try again."},
+    {"A TV não entrou na conexão direta. O Wi-Fi deste computador está em 5 GHz: mude para a rede de 2,4 GHz e tente de novo.", "The TV did not join the direct connection. This computer's Wi-Fi is on 5 GHz: switch to the 2.4 GHz network and try again."},
+    {"Wi-Fi em 5 GHz", "Wi-Fi on 5 GHz"},
+    {"A conexão direta com a TV pode não completar. Se falhar, mude o Wi-Fi para a rede de 2,4 GHz.", "The direct connection to the TV may not complete. If it fails, switch the Wi-Fi to the 2.4 GHz network."},
 };

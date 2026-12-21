@@ -57,6 +57,8 @@ public:
      *  então é procurado de novo na hora de conectar. */
     void conectar(const QString &mac);
     void desconectar();
+    /** Frequência (MHz) do Wi-Fi normal em uso, 0 se não houver. */
+    static int frequenciaWifi();
 
 public Q_SLOTS:
     void aoEstadoDbus(uint estado, uint motivo) { aoEstado(estado, motivo); }

@@ -167,7 +167,9 @@ ConexaoMiracast::ConexaoMiracast(QObject *parent)
     connect(&m_prazo, &QTimer::timeout, this, [this] {
         if (!m_conectada) {
             desconectar();
-            Q_EMIT falhou(T("A TV não aceitou a conexão Wi-Fi Direct a tempo (confirme na TV, se ela pedir)."));
+            Q_EMIT falhou(frequenciaWifi() > 4000
+                              ? T("A TV não entrou na conexão direta. O Wi-Fi deste computador está em 5 GHz: mude para a rede de 2,4 GHz e tente de novo.")
+                              : T("A TV não aceitou a conexão Wi-Fi Direct a tempo (confirme na TV, se ela pedir)."));
         }
     });
     m_procura.setInterval(1000);
@@ -207,6 +209,20 @@ void ConexaoMiracast::conectar(const QString &mac)
     m_mac = mac;
     m_tentativasPar = 0;
     procurarPar();
+}
+
+int ConexaoMiracast::frequenciaWifi()
+{
+    QDBusInterface nm(kNm, kNmCaminho, kNm, QDBusConnection::systemBus());
+    QDBusReply<QList<QDBusObjectPath>> r = nm.call(QStringLiteral("GetDevices"));
+    for (const QDBusObjectPath &d : r.value()) {
+        if (propriedade(d.path(), QStringLiteral("org.freedesktop.NetworkManager.Device"), QStringLiteral("DeviceType")).toUInt() != 2) // Wi-Fi
+            continue;
+        const auto ap = propriedade(d.path(), QStringLiteral("org.freedesktop.NetworkManager.Device.Wireless"), QStringLiteral("ActiveAccessPoint")).value<QDBusObjectPath>();
+        if (ap.path().size() > 1)
+            return propriedade(ap.path(), QStringLiteral("org.freedesktop.NetworkManager.AccessPoint"), QStringLiteral("Frequency")).toInt();
+    }
+    return 0;
 }
 
 void ConexaoMiracast::procurarPar()
@@ -495,7 +511,7 @@ SessaoWfd::~SessaoWfd()
 
 bool SessaoWfd::escutar(quint16 porta)
 {
-    return m_servidor.isListening() || m_servidor.listen(QHostAddress::Any, porta);
+    return m_servidor.isListening() || m_servidor.listen(QHostAddress::AnyIPv4, porta);
 }
 
 void SessaoWfd::encerrar()
