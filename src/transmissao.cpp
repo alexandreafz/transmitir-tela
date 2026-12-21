@@ -13,6 +13,7 @@
 #include "audiotv.h"
 #include "codificador.h"
 #include "emissorrtp.h"
+#include "codificadortv.h"
 #include "miracast.h"
 #include "monitorvirtual.h"
 #include "sessaocast.h"
@@ -79,6 +80,7 @@ void Transmissao::iniciar(const Aparelho &a, const OpcoesTransmissao &o)
     m_aparelho = a;
     m_opcoes = o;
     m_tentativas = 0;
+    m_quedasCurtas = 0;
     mudar(Estado::Conectando);
     if (o.impedirSuspensao)
         inibir(true);
@@ -104,6 +106,10 @@ void Transmissao::criarTela(const QSize &pixels)
     if (m_monitor)
         return;
     m_tamanhoTela = pixels;
+    if (qEnvironmentVariableIsSet("TRANSMITIR_TESTE_NO")) { // teste: nó PipeWire pronto, sem o KWin
+        m_no = qEnvironmentVariable("TRANSMITIR_TESTE_NO").toUInt();
+        return;
+    }
     m_monitor = std::make_unique<MonitorVirtual>();
     connect(m_monitor.get(), &MonitorVirtual::pronto, this, [this](uint no) {
         m_no = no;
@@ -210,8 +216,8 @@ void Transmissao::conectarMiracast()
     });
     connect(m_wfd.get(), &SessaoWfd::tocar, this, &Transmissao::aoMiracastTocar);
     connect(m_wfd.get(), &SessaoWfd::pedidoQuadroChave, this, [this] {
-        if (m_codificador)
-            m_codificador->pedirQuadroChave();
+        if (m_codificadorTv)
+            m_codificadorTv->pedirQuadroChave();
     });
     connect(m_wfd.get(), &SessaoWfd::encerrada, this, [this](const QString &m, bool naTv) { aoSessaoCaiu(m, !naTv); });
 
@@ -241,7 +247,7 @@ void Transmissao::conectarMiracast()
 
 void Transmissao::aoMiracastTocar()
 {
-    m_ts = std::make_unique<EmissorTs>(m_wfd->enderecoTv(), m_wfd->portaRtp(), m_tamanhoTela, m_wfd->aac() && m_audio);
+    m_ts = std::make_unique<EmissorTs>(m_wfd->enderecoTv(), m_wfd->portaRtp(), m_wfd->resolucao(), m_wfd->aac() && m_audio);
     if (!m_ts->ok()) {
         aoSessaoCaiu(T("Não foi possível preparar o vídeo MPEG-TS."), false);
         return;
@@ -258,6 +264,7 @@ void Transmissao::comecouTransmitir()
         comecarCodificar();
     const bool reconexao = m_estado == Estado::Reconectando;
     m_tentativas = 0;
+    m_inicioSessaoUs = EmissorRtp::agoraUs();
     mudar(Estado::Transmitindo);
     m_audioAteUs = 0;
     m_silencio.start();
@@ -267,21 +274,33 @@ void Transmissao::comecouTransmitir()
 
 void Transmissao::comecarCodificar()
 {
+    if (m_aparelho.tipo == Aparelho::Tipo::Miracast) {
+        if (m_codificadorTv) {
+            m_codificadorTv->pedirQuadroChave(); // sessão nova precisa começar num quadro-chave
+            return;
+        }
+        m_codificadorTv = std::make_unique<CodificadorTv>();
+        connect(m_codificadorTv.get(), &CodificadorTv::quadro, this, [this](const QByteArray &d, bool chave, qint64 instanteUs) {
+            if (m_ts)
+                m_ts->video(d, chave, instanteUs);
+        });
+        connect(m_codificadorTv.get(), &CodificadorTv::erro, this, [this](const QString &m) {
+            Q_EMIT erro(T("Erro no codificador de vídeo: %1").arg(m));
+        });
+        m_codificadorTv->iniciar(m_no, m_wfd->resolucao(), m_wfd->quadrosPorSegundo(), 8'000'000);
+        return;
+    }
     if (!m_codificador) {
         m_codificador = std::make_unique<Codificador>();
         connect(m_codificador.get(), &Codificador::quadro, this, [this](const QByteArray &d, bool chave) {
             const qint64 agora = EmissorRtp::agoraUs();
             if (m_emissor)
                 m_emissor->enviarQuadro(m_fluxoVideo, d, chave, agora);
-            else if (m_ts)
-                m_ts->video(d, chave, agora);
         });
         connect(m_codificador.get(), &Codificador::erro, this, [this](const QString &m) {
             Q_EMIT erro(T("Erro no codificador de vídeo: %1").arg(m));
         });
-        const bool miracast = m_aparelho.tipo == Aparelho::Tipo::Miracast;
-        const int fps = miracast && m_wfd ? m_wfd->quadrosPorSegundo() : m_opcoes.quadrosPorSegundo;
-        m_codificador->iniciar(m_no, qMin(fps, m_opcoes.quadrosPorSegundo), m_opcoes.qualidade, miracast);
+        m_codificador->iniciar(m_no, m_opcoes.quadrosPorSegundo, m_opcoes.qualidade);
     } else {
         m_codificador->reiniciar(); // sessão nova precisa começar num quadro-chave
     }
@@ -360,6 +379,18 @@ void Transmissao::aoSessaoCaiu(const QString &motivo, bool podeReconectar)
     m_emissor.reset();
     m_ts.reset();
     const bool nuncaConectou = m_estado == Estado::Conectando;
+
+    // Cada reconexão Miracast recria a rede Wi-Fi Direct. Insistir sem fim quando a TV sempre
+    // desiste só castiga o Wi-Fi (um notebook travou depois de mais de 25 seguidas).
+    if (m_aparelho.tipo == Aparelho::Tipo::Miracast && podeReconectar && !nuncaConectou) {
+        if (m_estado == Estado::Transmitindo)
+            m_quedasCurtas = EmissorRtp::agoraUs() - m_inicioSessaoUs < 60'000'000 ? m_quedasCurtas + 1 : 0;
+        if (m_quedasCurtas >= 3 || m_tentativas >= 5) {
+            Q_EMIT aviso(T("Transmissão encerrada"), T("A conexão Miracast caiu várias vezes seguidas e o programa parou de insistir. Se a TV estiver na mesma rede, use o Google Cast."));
+            QTimer::singleShot(0, this, [this] { pararPor(QStringLiteral("quedas seguidas no Miracast")); });
+            return;
+        }
+    }
 
     if (podeReconectar && m_opcoes.reconectar && !nuncaConectou) {
         const int espera = qMin(1 << qMin(m_tentativas, 4), 15); // 1, 2, 4, 8, 15, 15... s
@@ -456,6 +487,7 @@ void Transmissao::parar()
     if (m_codificador)
         m_codificador->parar();
     m_codificador.reset();
+    m_codificadorTv.reset();
     m_opus.reset();
     if (m_audio) {
         m_audio->disconnect(this);

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(transmitir-tela VERSION 0.1.7 LANGUAGES C CXX)
+project(transmitir-tela VERSION 0.1.8 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -15,7 +15,7 @@ find_package(KPipeWire REQUIRED)
 find_package(PlasmaWaylandProtocols REQUIRED)
 find_package(OpenSSL REQUIRED)
 find_package(PkgConfig REQUIRED)
-pkg_check_modules(FFMPEG REQUIRED IMPORTED_TARGET libavformat libavcodec libavutil)
+pkg_check_modules(FFMPEG REQUIRED IMPORTED_TARGET libavformat libavcodec libavutil libswscale)
 pkg_check_modules(PIPEWIRE REQUIRED IMPORTED_TARGET libpipewire-0.3)
 
 file(GLOB FONTES CONFIGURE_DEPENDS src/*.cpp)

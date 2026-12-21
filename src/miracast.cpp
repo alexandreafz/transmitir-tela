@@ -349,6 +349,9 @@ EmissorTs::EmissorTs(const QHostAddress &destino, quint16 porta, const QSize &ta
     m_io = avio_alloc_context(buf, kTam, 1, this, nullptr, &EmissorTs::escrever, nullptr);
     m_fmt->pb = m_io;
     m_fmt->flags |= AVFMT_FLAG_CUSTOM_IO;
+    // Folga entre o relógio (PCR) e a hora de exibir (PTS). Sem ela os dois saem iguais e o
+    // quadro já chega atrasado na TV.
+    m_fmt->max_delay = 250'000; // o som passa por mais etapas e chega ~100 ms depois do vídeo
 
     // PIDs que as TVs Miracast esperam: PMT 0x100, vídeo 0x1011, áudio 0x1100.
     m_sv = avformat_new_stream(m_fmt, nullptr);
@@ -436,7 +439,7 @@ QString EmissorTs::resumo() const
 
 void EmissorTs::video(const QByteArray &annexB, bool chave, qint64 instanteUs)
 {
-    if (!m_ok)
+    if (!m_ok || (!chave && !m_chaves)) // a TV não decodifica nada antes do primeiro quadro-chave
         return;
     AVPacket *p = av_packet_alloc();
     if (av_new_packet(p, int(annexB.size())) < 0) {
@@ -445,8 +448,7 @@ void EmissorTs::video(const QByteArray &annexB, bool chave, qint64 instanteUs)
     }
     memcpy(p->data, annexB.constData(), size_t(annexB.size()));
     p->stream_index = m_sv->index;
-    // +0,1 s: dá margem para o PCR vir antes do primeiro quadro
-    p->pts = p->dts = (instanteUs - m_inicioUs) * 9 / 100 + 9000;
+    p->pts = p->dts = (instanteUs - m_inicioUs) * 9 / 100;
     ++m_quadros;
     if (chave) {
         ++m_chaves;
@@ -492,9 +494,10 @@ void EmissorTs::codificarAudio()
             AVPacket *p = av_packet_alloc();
             while (avcodec_receive_packet(m_aac, p) >= 0) {
                 p->stream_index = m_sa->index;
-                p->pts = p->dts = p->pts * 90000 / 48000 + 9000;
+                p->pts = p->dts = p->pts * 90000 / 48000;
                 p->duration = p->duration * 90000 / 48000;
                 av_write_frame(m_fmt, p);
+                av_write_frame(m_fmt, nullptr); // solta já: o FFmpeg juntaria vários quadros de som e eles chegariam atrasados
                 av_packet_unref(p);
             }
             av_packet_free(&p);
@@ -607,6 +610,15 @@ void SessaoWfd::lerDados()
 {
     m_buffer.append(m_sock->readAll());
     for (;;) {
+        // Corpo de um pedido que veio sem Content-Length (ex.: wfd_idr_request).
+        while (m_buffer.startsWith("wfd_") || m_buffer.startsWith("\r\n")) {
+            const int nl = int(m_buffer.indexOf("\r\n"));
+            if (nl < 0)
+                return;
+            if (nl > 0)
+                Registro::escrever(QStringLiteral("Miracast << corpo solto: %1").arg(QString::fromLatin1(m_buffer.left(nl))));
+            m_buffer.remove(0, nl + 2);
+        }
         const int fim = int(m_buffer.indexOf("\r\n\r\n"));
         if (fim < 0)
             return;
@@ -623,7 +635,7 @@ void SessaoWfd::lerDados()
         if (qEnvironmentVariableIsSet("TRANSMITIR_DEBUG"))
             qDebug().noquote() << "RTSP <<" << cab << corpo;
         if (m_etapa != Etapa::Tocando || !cab.startsWith("GET_PARAMETER")) // o "ainda está aí?" da TV só enche o registro
-            Registro::escrever(QStringLiteral("Miracast << %1 | %2").arg(QString::fromLatin1(cab.left(cab.indexOf('\r'))),
+            Registro::escrever(QStringLiteral("Miracast << %1 | %2").arg(m_etapa == Etapa::Tocando ? QString::fromLatin1(cab).simplified() : QString::fromLatin1(cab.left(cab.indexOf('\r'))),
                                                                         QString::fromLatin1(corpo.left(600)).simplified()));
         tratarMensagem(cab, corpo);
     }
@@ -716,8 +728,7 @@ void SessaoWfd::tratarMensagem(const QByteArray &cabecalho, const QByteArray &co
         Q_EMIT encerrada(T("A transmissão foi encerrada na TV."), true);
     } else if (metodo == "SET_PARAMETER") {
         responder(cseq, 200);
-        const auto p = parametros(corpo);
-        if (p.contains(QStringLiteral("wfd_idr_request")))
+        if (m_etapa == Etapa::Tocando) // na prática é sempre wfd_idr_request
             Q_EMIT pedidoQuadroChave();
     } else if (metodo == "GET_PARAMETER") {
         responder(cseq, 200); // keep-alive da TV

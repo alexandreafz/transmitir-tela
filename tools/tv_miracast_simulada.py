@@ -35,7 +35,11 @@ while True:
     elif l.startswith('RTSP') and est == 1: pede('PLAY', url, 'Session: 1\r\n'); est = 2
     elif l.startswith('RTSP') and est == 2: break
 n = perdas = 0; ant = None; out = open(sys.argv[1], 'wb'); fim = time.time() + float(sys.argv[2] if len(sys.argv) > 2 else 8)
+pedidos = [time.time() + 1.5, time.time() + 3.25]
 while time.time() < fim:
+    if pedidos and time.time() > pedidos[0]: # como a Samsung: pede quadro-chave; o 2º vai sem Content-Length
+        pedidos.pop(0); pede('SET_PARAMETER', url, 'Content-Length: 17\r\n' if pedidos else ''); s.sendall(b'wfd_idr_request\r\n')
+        print('pedido de quadro-chave após o pacote', n)
     try: d = u.recv(3000)
     except TimeoutError: continue
     q = int.from_bytes(d[2:4], 'big'); perdas += ant is not None and q != (ant + 1) & 65535; ant = q; n += 1; out.write(d[12:])

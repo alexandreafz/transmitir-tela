@@ -114,4 +114,5 @@ const Par PARES[] = {
     {"A TV não entrou na conexão direta. O Wi-Fi deste computador está em 5 GHz: mude para a rede de 2,4 GHz e tente de novo.", "The TV did not join the direct connection. This computer's Wi-Fi is on 5 GHz: switch to the 2.4 GHz network and try again."},
     {"Wi-Fi em 5 GHz", "Wi-Fi on 5 GHz"},
     {"A conexão direta com a TV pode não completar. Se falhar, mude o Wi-Fi para a rede de 2,4 GHz.", "The direct connection to the TV may not complete. If it fails, switch the Wi-Fi to the 2.4 GHz network."},
+    {"A conexão Miracast caiu várias vezes seguidas e o programa parou de insistir. Se a TV estiver na mesma rede, use o Google Cast.", "The Miracast connection dropped several times in a row and the program stopped retrying. If the TV is on the same network, use Google Cast."},
 };

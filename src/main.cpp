@@ -87,7 +87,7 @@ int main(int argc, char **argv)
         a.nome = QStringLiteral("Teste");
         OpcoesTransmissao o;
         o.audioPadrao = false;
-        o.reconectar = false;
+        o.reconectar = qEnvironmentVariableIsSet("TRANSMITIR_TESTE_RECONECTAR");
         QTimer::singleShot(qEnvironmentVariableIntValue("TRANSMITIR_TESTE_MIRACAST") * 1000, &app, [t] {
             t->parar();
             QTimer::singleShot(300, qApp, &QCoreApplication::quit);

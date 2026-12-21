@@ -28,6 +28,7 @@ class Codificador;
 class SessaoCast;
 class AudioTv;
 class CodificadorOpus;
+class CodificadorTv;
 class ConexaoMiracast;
 class SessaoWfd;
 class EmissorTs;
@@ -121,6 +122,7 @@ private:
     std::unique_ptr<ConexaoMiracast> m_p2p;
     std::unique_ptr<SessaoWfd> m_wfd;
     std::unique_ptr<EmissorTs> m_ts;
+    std::unique_ptr<CodificadorTv> m_codificadorTv;
 
     uint m_no = 0;
     QSize m_tamanhoTela;
@@ -134,6 +136,8 @@ private:
     int m_segundosSemConfirmacao = 0;
     int m_segundosRegistro = 0;
     QString m_motivoParada;
+    int m_quedasCurtas = 0;       // Miracast: sessões seguidas que duraram menos de 1 min
+    qint64 m_inicioSessaoUs = 0;
     EmissorRtp::Estatisticas m_regAnt;
     uint m_cookieTela = 0;
     uint m_cookieEnergia = 0;
