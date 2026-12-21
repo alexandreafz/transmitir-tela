@@ -9,6 +9,7 @@
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
 #include <QDBusReply>
+#include <QDateTime>
 #include <QRandomGenerator>
 #include <QRegularExpression>
 #include <QTcpSocket>
@@ -338,7 +339,15 @@ EmissorTs::EmissorTs(const QHostAddress &destino, quint16 porta, const QSize &ta
     m_inicioUs = EmissorRtp::agoraUs();
     m_seq = quint16(QRandomGenerator::global()->generate());
     m_ssrc = QRandomGenerator::global()->generate();
-    m_sock.bind(QHostAddress(QHostAddress::AnyIPv4), 0);
+    // As portas anunciadas à TV no SETUP (server_port).
+    if (!m_sock.bind(QHostAddress(QHostAddress::AnyIPv4), 19000))
+        m_sock.bind(QHostAddress(QHostAddress::AnyIPv4), 0);
+    m_portaRtcpTv = quint16(porta + 1);
+    if (!m_rtcp.bind(QHostAddress(QHostAddress::AnyIPv4), 19001))
+        Registro::escrever(QStringLiteral("Miracast: porta 19001 ocupada, sem relatórios da TV"));
+    connect(&m_rtcp, &QUdpSocket::readyRead, this, &EmissorTs::lerRtcp);
+    connect(&m_relatorio, &QTimer::timeout, this, &EmissorTs::enviarRelatorio);
+    m_relatorio.start(2000);
     m_sock.setSocketOption(QAbstractSocket::SendBufferSizeSocketOption, 2 * 1024 * 1024);
     m_sock.setSocketOption(QAbstractSocket::TypeOfServiceOption, 0x88);
 
@@ -426,6 +435,7 @@ void EmissorTs::enviarRtp(const uint8_t *dados, int tam)
     pk.append(h, 12);
     pk.append(reinterpret_cast<const char *>(dados), tam);
     ++m_pacotes;
+    m_octetos += quint32(tam);
     m_bytes += quint64(pk.size());
     if (m_sock.writeDatagram(pk, m_destino, m_porta) != pk.size())
         ++m_falhas;
@@ -433,8 +443,62 @@ void EmissorTs::enviarRtp(const uint8_t *dados, int tam)
 
 QString EmissorTs::resumo() const
 {
-    return QStringLiteral("quadros %1 (chave %2) pacotes %3 bytes %4 não enviados %5")
-        .arg(m_quadros).arg(m_chaves).arg(m_pacotes).arg(m_bytes).arg(m_falhas);
+    return QStringLiteral("quadros %1 (chave %2) pacotes %3 bytes %4 não enviados %5 | TV: %6")
+        .arg(m_quadros).arg(m_chaves).arg(m_pacotes).arg(m_bytes).arg(m_falhas)
+        .arg(m_relatoriosTv ? QStringLiteral("%1 relatórios, %2").arg(m_relatoriosTv).arg(m_recepcao) : QStringLiteral("nenhum relatório"));
+}
+
+void EmissorTs::lerRtcp()
+{
+    while (m_rtcp.hasPendingDatagrams()) {
+        QByteArray d(int(m_rtcp.pendingDatagramSize()), Qt::Uninitialized);
+        QHostAddress de;
+        if (m_rtcp.readDatagram(d.data(), d.size(), &de) < 8 || !de.isEqual(m_destino))
+            continue;
+        const auto *b = reinterpret_cast<const uchar *>(d.constData());
+        for (qsizetype i = 0; i + 8 <= d.size();) {
+            const qsizetype tam = 4 * (qFromBigEndian<quint16>(b + i + 2) + 1);
+            const int blocos = b[i] & 31;
+            const int inicio = b[i + 1] == 201 ? 8 : b[i + 1] == 200 ? 28 : 0; // RR ou SR
+            if (inicio && blocos && i + inicio + 24 <= d.size()) {
+                const uchar *r = b + i + inicio;
+                const qint32 perdidos = qint32(qFromBigEndian<quint32>(r + 4) << 8) >> 8;
+                m_recepcao = QStringLiteral("perda %1% (total %2), variação %3 ms")
+                                 .arg(r[4] * 100 / 256).arg(perdidos).arg(qFromBigEndian<quint32>(r + 12) / 90);
+                if (++m_relatoriosTv == 1)
+                    Registro::escrever(QStringLiteral("Miracast: a TV confirmou que recebe o vídeo (%1)").arg(m_recepcao));
+            } else if (b[i + 1] == 203) {
+                Registro::escrever(QStringLiteral("Miracast: a TV mandou RTCP BYE"));
+            }
+            i += tam;
+        }
+    }
+}
+
+void EmissorTs::enviarRelatorio()
+{
+    if (!m_pacotes)
+        return;
+    QByteArray p(28 + 20, char(0));
+    auto *b = reinterpret_cast<uchar *>(p.data());
+    b[0] = 0x80;
+    b[1] = 200; // SR
+    qToBigEndian<quint16>(6, b + 2);
+    qToBigEndian<quint32>(m_ssrc, b + 4);
+    const qint64 ms = QDateTime::currentMSecsSinceEpoch();
+    qToBigEndian<quint32>(quint32(ms / 1000 + 2208988800LL), b + 8);
+    qToBigEndian<quint32>(quint32((ms % 1000) * 4294967296LL / 1000), b + 12);
+    qToBigEndian<quint32>(quint32((EmissorRtp::agoraUs() - m_inicioUs) * 9 / 100), b + 16);
+    qToBigEndian<quint32>(quint32(m_pacotes), b + 20);
+    qToBigEndian<quint32>(m_octetos, b + 24);
+    b[28] = 0x81; // SDES com CNAME, obrigatório junto do SR
+    b[29] = 202;
+    qToBigEndian<quint16>(4, b + 30);
+    qToBigEndian<quint32>(m_ssrc, b + 32);
+    b[36] = 1;
+    b[37] = 9;
+    memcpy(b + 38, "transmiti", 9);
+    m_rtcp.writeDatagram(p, m_destino, m_portaRtcpTv);
 }
 
 void EmissorTs::video(const QByteArray &annexB, bool chave, qint64 instanteUs)

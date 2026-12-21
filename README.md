@@ -36,7 +36,7 @@ Written in C++/Qt 6 and KDE Frameworks, it lives in the Plasma system tray.
 Get the `.deb` from the [latest release](https://github.com/alexandreafz/transmitir-tela/releases/latest) and install it:
 
 ```sh
-sudo apt install ./transmitir-tela_0.1.8-1_amd64.deb
+sudo apt install ./transmitir-tela_0.1.9-1_amd64.deb
 ```
 
 Requires KDE Plasma 6 on **Wayland**.
@@ -53,6 +53,8 @@ Requires KDE Plasma 6 on **Wayland**.
 sudo ufw allow 7236/tcp comment 'Cast Screen: Miracast RTSP'
 sudo ufw allow 67/udp   comment 'Cast Screen: Miracast DHCP (Wi-Fi Direct)'
 sudo ufw allow 53/udp   comment 'Cast Screen: Miracast DNS (Wi-Fi Direct)'
+sudo ufw allow 19001/udp comment 'Cast Screen: Miracast RTCP'
+sudo ufw reject 9999/tcp comment 'Cast Screen: Miracast Samsung'
 ```
 
 ### Build from source
@@ -123,7 +125,7 @@ Feito em C++/Qt 6 e KDE Frameworks, fica na bandeja do Plasma.
 Pegue o `.deb` na [versão mais recente](https://github.com/alexandreafz/transmitir-tela/releases/latest) e instale:
 
 ```sh
-sudo apt install ./transmitir-tela_0.1.8-1_amd64.deb
+sudo apt install ./transmitir-tela_0.1.9-1_amd64.deb
 ```
 
 Requer KDE Plasma 6 em **Wayland**.
@@ -140,6 +142,8 @@ Requer KDE Plasma 6 em **Wayland**.
 sudo ufw allow 7236/tcp comment 'Transmitir Tela: Miracast RTSP'
 sudo ufw allow 67/udp   comment 'Transmitir Tela: Miracast DHCP (Wi-Fi Direct)'
 sudo ufw allow 53/udp   comment 'Transmitir Tela: Miracast DNS (Wi-Fi Direct)'
+sudo ufw allow 19001/udp comment 'Transmitir Tela: Miracast RTCP'
+sudo ufw reject 9999/tcp comment 'Transmitir Tela: Miracast Samsung'
 ```
 
 ### Compilar a partir do código

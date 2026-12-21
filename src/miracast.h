@@ -107,7 +107,16 @@ private:
     void enviarRtp(const uint8_t *dados, int tam);
     void codificarAudio();
 
+    void lerRtcp();
+    void enviarRelatorio();
+
     QUdpSocket m_sock;
+    QUdpSocket m_rtcp;            // 19001: a TV manda aqui o relatório de recepção
+    QTimer m_relatorio;           // relatório do emissor (RTCP SR), como manda o RFC 3550
+    quint16 m_portaRtcpTv = 0;
+    int m_relatoriosTv = 0;
+    QString m_recepcao;
+    quint32 m_octetos = 0;
     QHostAddress m_destino;
     quint16 m_porta;
     AVFormatContext *m_fmt = nullptr;

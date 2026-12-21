@@ -39,7 +39,9 @@ QString comandosUfw()
     return QStringLiteral(
         "sudo ufw allow 7236/tcp comment 'Transmitir Tela: Miracast RTSP'\n"
         "sudo ufw allow 67/udp comment 'Transmitir Tela: Miracast DHCP (Wi-Fi Direct)'\n"
-        "sudo ufw allow 53/udp comment 'Transmitir Tela: Miracast DNS (Wi-Fi Direct)'\n");
+        "sudo ufw allow 53/udp comment 'Transmitir Tela: Miracast DNS (Wi-Fi Direct)'\n"
+        "sudo ufw allow 19001/udp comment 'Transmitir Tela: Miracast RTCP'\n"
+        "sudo ufw reject 9999/tcp comment 'Transmitir Tela: Miracast Samsung, recusar na hora'\n");
 }
 } // namespace
 
@@ -357,14 +359,14 @@ QWidget *Janela::criarAbaAjuda()
         "A descoberta usa mDNS (UDP 5353), que as regras padrão do ufw já permitem. "
         "Se a TV não aparecer na lista mesmo ligada, rode: <code>sudo ufw allow 5353/udp</code></p>"
         "<p><b>Miracast: precisa liberar</b> a porta 7236/tcp (a TV conecta no computador para negociar o vídeo) "
-        "e o DHCP/DNS da conexão Wi-Fi Direct. Os comandos estão abaixo; o botão <i>Liberar agora</i> roda os três "
+        "a 19001/udp (relatório de recepção da TV) e o DHCP/DNS da conexão Wi-Fi Direct. Os comandos estão abaixo; o botão <i>Liberar agora</i> roda todos "
         "(pede a senha de administrador).</p>"));
     l->addWidget(texto, 1);
 
     auto *cmds = new QPlainTextEdit(comandosUfw());
     cmds->setReadOnly(true);
     cmds->setLineWrapMode(QPlainTextEdit::NoWrap);
-    cmds->setMaximumHeight(cmds->fontMetrics().height() * 5);
+    cmds->setMaximumHeight(cmds->fontMetrics().height() * 7);
     QFont mono(QStringLiteral("monospace"));
     mono.setStyleHint(QFont::Monospace);
     cmds->setFont(mono);

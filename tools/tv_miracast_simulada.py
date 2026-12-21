@@ -34,13 +34,18 @@ while True:
         if 'SETUP' in b: pede('SETUP', url, f'Transport: RTP/AVP/UDP;unicast;client_port={porta}\r\n'); est = 1
     elif l.startswith('RTSP') and est == 1: pede('PLAY', url, 'Session: 1\r\n'); est = 2
     elif l.startswith('RTSP') and est == 2: break
+r = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); r.bind(('127.0.0.1', porta + 1)); r.setblocking(False); srs = 0; proximo = 0; origem = set()
 n = perdas = 0; ant = None; out = open(sys.argv[1], 'wb'); fim = time.time() + float(sys.argv[2] if len(sys.argv) > 2 else 8)
 pedidos = [time.time() + 1.5, time.time() + 3.25]
 while time.time() < fim:
     if pedidos and time.time() > pedidos[0]: # como a Samsung: pede quadro-chave; o 2º vai sem Content-Length
         pedidos.pop(0); pede('SET_PARAMETER', url, 'Content-Length: 17\r\n' if pedidos else ''); s.sendall(b'wfd_idr_request\r\n')
         print('pedido de quadro-chave após o pacote', n)
-    try: d = u.recv(3000)
+    try: x = r.recv(500); srs += x[1] == 200
+    except BlockingIOError: pass
+    if n and time.time() > proximo: # relatório de recepção (RR), como a Samsung
+        proximo = time.time() + 5; r.sendto(bytes([0x81, 201, 0, 7]) + b'TV__' + d[8:12] + bytes(4) + bytes([0, 0]) + d[2:4] + (180).to_bytes(4, 'big') + bytes(8), ('127.0.0.1', 19001))
+    try: d, o = u.recvfrom(3000); origem.add(o[1])
     except TimeoutError: continue
     q = int.from_bytes(d[2:4], 'big'); perdas += ant is not None and q != (ant + 1) & 65535; ant = q; n += 1; out.write(d[12:])
-print('pacotes RTP', n, 'saltos', perdas)
+print('pacotes RTP', n, 'saltos', perdas, '| porta de origem', origem, '| relatórios SR recebidos', srs)

@@ -1,4 +1,4 @@
-.TH TRANSMITIR-TELA 1 "dezembro de 2026" "transmitir-tela 0.1.8" "Comandos do usuário"
+.TH TRANSMITIR-TELA 1 "dezembro de 2026" "transmitir-tela 0.1.9" "Comandos do usuário"
 .SH NOME
 transmitir-tela \- transmite a tela do KDE Plasma para TVs pelo Wi-Fi (Google Cast e Miracast)
 .SH SINOPSE
@@ -48,6 +48,8 @@ O Google Cast não precisa de porta liberada. O Miracast precisa de:
 sudo ufw allow 7236/tcp
 sudo ufw allow 67/udp
 sudo ufw allow 53/udp
+sudo ufw allow 19001/udp
+sudo ufw reject 9999/tcp
 .fi
 .SH AMBIENTE
 .TP
