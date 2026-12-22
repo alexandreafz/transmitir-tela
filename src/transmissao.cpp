@@ -165,7 +165,7 @@ void Transmissao::conectarCast()
 
     ParametrosCast p;
     p.resolucao = m_tamanhoTela;
-    p.quadrosPorSegundo = m_opcoes.quadrosPorSegundo;
+    p.quadrosPorSegundo = qpsCast();
     p.bitrateMaximo = m_opcoes.bitrateMaximo;
     // 60 ms (o padrão) só foi aprovado no Mi Box. Nos outros, se o usuário não escolheu
     // outro valor, usa os 400 ms que o openscreen usa por padrão.
@@ -188,7 +188,11 @@ void Transmissao::aoCastPronto()
     m_emissor->setTaxaEnvio(qMax<qint64>(qint64(m_opcoes.bitrateMaximo) * 3, 40'000'000));
     connect(m_emissor.get(), &EmissorRtp::pedidoQuadroChave, this, [this](int fluxo) {
         Registro::escrever(QStringLiteral("TV pediu quadro-chave (fluxo %1)").arg(fluxo));
-        if (fluxo == m_fluxoVideo && m_codificador)
+        if (fluxo != m_fluxoVideo)
+            return;
+        if (m_codificadorTv)
+            m_codificadorTv->pedirQuadroChave();
+        else if (m_codificador)
             m_codificador->pedirQuadroChave();
     });
     m_ultimasConfirmacoes = 0;
@@ -197,7 +201,7 @@ void Transmissao::aoCastPronto()
     m_regAnt = {};
     Registro::escrever(QStringLiteral("sessão Cast pronta: %1:%2, %3 qps, áudio %4")
                            .arg(m_sessao->host()).arg(m_sessao->portaUdp())
-                           .arg(m_opcoes.quadrosPorSegundo).arg(m_fluxoAudio >= 0 ? QStringLiteral("sim") : QStringLiteral("não")));
+                           .arg(qpsCast()).arg(m_fluxoAudio >= 0 ? QStringLiteral("sim") : QStringLiteral("não")));
     m_vigia.start();
     comecouTransmitir();
 }
@@ -272,9 +276,21 @@ void Transmissao::comecouTransmitir()
         Q_EMIT aviso(T("Transmissão retomada"), T("Reconectado a %1.").arg(m_aparelho.nome));
 }
 
+int Transmissao::qpsCast() const
+{
+    // O codificador de cadência fixa (libx264, no processador) vai bem a 30 qps em 1080p.
+    return qBound(10, m_opcoes.quadrosPorSegundo, 30);
+}
+
 void Transmissao::comecarCodificar()
 {
-    if (m_aparelho.tipo == Aparelho::Tipo::Miracast) {
+    // Cast e Miracast usam o codificador de cadência fixa: a TV recebe quadros sempre (mesmo
+    // com a tela parada) e um quadro-chave por segundo. O KPipeWire só codifica quando o KWin
+    // manda imagem nova, o que na tela virtual dava ~5 qps no Cast e, se o primeiro
+    // quadro-chave se perdesse com a tela parada, a TV ficava preta para sempre.
+    // TRANSMITIR_KPIPEWIRE=1 volta ao caminho antigo no Cast (diagnóstico).
+    const bool cast = m_aparelho.tipo == Aparelho::Tipo::Cast;
+    if (!cast || !qEnvironmentVariableIsSet("TRANSMITIR_KPIPEWIRE")) {
         if (m_codificadorTv) {
             m_codificadorTv->pedirQuadroChave(); // sessão nova precisa começar num quadro-chave
             return;
@@ -283,11 +299,18 @@ void Transmissao::comecarCodificar()
         connect(m_codificadorTv.get(), &CodificadorTv::quadro, this, [this](const QByteArray &d, bool chave, qint64 instanteUs) {
             if (m_ts)
                 m_ts->video(d, chave, instanteUs);
+            else if (m_emissor)
+                m_emissor->enviarQuadro(m_fluxoVideo, d, chave, instanteUs);
         });
         connect(m_codificadorTv.get(), &CodificadorTv::erro, this, [this](const QString &m) {
             Q_EMIT erro(T("Erro no codificador de vídeo: %1").arg(m));
         });
-        m_codificadorTv->iniciar(m_no, m_wfd->resolucao(), m_wfd->quadrosPorSegundo(), 8'000'000);
+        if (cast) {
+            const QSize t(m_tamanhoTela.width() & ~1, m_tamanhoTela.height() & ~1);
+            m_codificadorTv->iniciar(m_no, t, qpsCast(), qBound(2'000'000, m_opcoes.bitrateMaximo, 8'000'000));
+        } else {
+            m_codificadorTv->iniciar(m_no, m_wfd->resolucao(), m_wfd->quadrosPorSegundo(), 8'000'000);
+        }
         return;
     }
     if (!m_codificador) {
@@ -451,6 +474,7 @@ void Transmissao::vigiar()
     if (++m_segundosRegistro >= 10) {
         m_segundosRegistro = 0;
         Registro::escrever(resumoEstatisticas());
+        Registro::escrever(QStringLiteral("  fluxos: %1").arg(m_emissor->diagnostico()));
     }
     const bool enviouQuadros = est.quadros != m_quadrosAntes;
     m_quadrosAntes = est.quadros;

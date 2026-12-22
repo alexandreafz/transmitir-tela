@@ -178,7 +178,8 @@ void CanalCast::tratar(const QByteArray &d)
                 return;
         } else if (tipo == 2) {
             quint64 tam;
-            if (!lerVarint(d, i, tam) || i + qint64(tam) > d.size())
+            // Comparar sem sinal: um tamanho enorme viraria negativo e faria `i` voltar (laço sem fim).
+            if (!lerVarint(d, i, tam) || tam > quint64(d.size() - i))
                 return;
             const QByteArray valor = d.mid(i, int(tam));
             i += int(tam);
@@ -206,5 +207,7 @@ void CanalCast::tratar(const QByteArray &d)
     const QString tipoMsg = json.value(QStringLiteral("type")).toString();
     if (tipoMsg == QLatin1String("RECEIVER_STATUS") || tipoMsg == QLatin1String("CLOSE"))
         Registro::escrever(QStringLiteral("  detalhe: %1").arg(QString::fromUtf8(carga.left(900))));
+    else if (tipoMsg == QLatin1String("ANSWER")) // o que o receptor aceitou (formato, limites)
+        Registro::escrever(QStringLiteral("  detalhe: %1").arg(QString::fromUtf8(carga.left(3000))));
     Q_EMIT mensagem(origem, ns, json);
 }

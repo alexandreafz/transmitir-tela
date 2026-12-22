@@ -36,7 +36,7 @@ Written in C++/Qt 6 and KDE Frameworks, it lives in the Plasma system tray.
 Get the `.deb` from the [latest release](https://github.com/alexandreafz/transmitir-tela/releases/latest) and install it:
 
 ```sh
-sudo apt install ./transmitir-tela_0.1.10-1_amd64.deb
+sudo apt install ./transmitir-tela_0.1.11-1_amd64.deb
 ```
 
 Requires KDE Plasma 6 on **Wayland**.
@@ -65,7 +65,7 @@ Debian 13 / KDE Plasma 6:
 sudo apt install cmake extra-cmake-modules g++ qt6-base-dev qt6-wayland-dev libqt6svg6-dev \
   libkf6statusnotifieritem-dev libkf6notifications-dev libkf6dnssd-dev libkf6coreaddons-dev \
   libkf6dbusaddons-dev libkf6crash-dev libkpipewire-dev plasma-wayland-protocols \
-  libpipewire-0.3-dev libavformat-dev libavcodec-dev libavutil-dev libssl-dev
+  libpipewire-0.3-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libssl-dev
 packaging/build-deb.sh            # → dist/transmitir-tela_<version>_amd64.deb
 ```
 
@@ -125,7 +125,7 @@ Feito em C++/Qt 6 e KDE Frameworks, fica na bandeja do Plasma.
 Pegue o `.deb` na [versão mais recente](https://github.com/alexandreafz/transmitir-tela/releases/latest) e instale:
 
 ```sh
-sudo apt install ./transmitir-tela_0.1.10-1_amd64.deb
+sudo apt install ./transmitir-tela_0.1.11-1_amd64.deb
 ```
 
 Requer KDE Plasma 6 em **Wayland**.
@@ -154,7 +154,7 @@ Debian 13 / KDE Plasma 6:
 sudo apt install cmake extra-cmake-modules g++ qt6-base-dev qt6-wayland-dev libqt6svg6-dev \
   libkf6statusnotifieritem-dev libkf6notifications-dev libkf6dnssd-dev libkf6coreaddons-dev \
   libkf6dbusaddons-dev libkf6crash-dev libkpipewire-dev plasma-wayland-protocols \
-  libpipewire-0.3-dev libavformat-dev libavcodec-dev libavutil-dev libssl-dev
+  libpipewire-0.3-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libssl-dev
 packaging/build-deb.sh            # → dist/transmitir-tela_<versão>_amd64.deb
 ```
 

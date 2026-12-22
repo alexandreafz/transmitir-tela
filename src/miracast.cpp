@@ -10,7 +10,9 @@
 #include <QDBusPendingReply>
 #include <QDBusReply>
 #include <QDateTime>
+#include <QNetworkInterface>
 #include <QRandomGenerator>
+#include <QSettings>
 #include <QRegularExpression>
 #include <QTcpSocket>
 #include <QtEndian>
@@ -39,6 +41,27 @@ const QString kWpaP2p = QStringLiteral("fi.w1.wpa_supplicant1.Interface.P2PDevic
 // Quem cria a rede direta, por TV. Padrão: a TV. A Samsung DU7700 sai aos 30 s exatos quando
 // é o computador que cria; se a TV não aceitar criar, a tentativa seguinte inverte.
 QHash<QString, bool> s_computadorCria;
+// TVs em que a TV criar a rede já deu certo: com elas não se volta mais para o computador
+// criar (era assim que uma falha por outro motivo, como o Wi-Fi em 5 GHz ou a TV ainda
+// ocupada, acabava numa sessão que a Samsung derruba aos 30 s).
+// Fica gravado nas configurações: reabrir o programa não pode esquecer isso.
+QSettings configuracoes()
+{
+    return QSettings(QStringLiteral("transmitir-tela"), QStringLiteral("transmitir-tela"));
+}
+bool tvCriaFunciona(const QString &mac)
+{
+    return configuracoes().value(QStringLiteral("miracast/tvCriaFunciona")).toStringList().contains(mac.toLower());
+}
+void anotarTvCriaFunciona(const QString &mac)
+{
+    QSettings s = configuracoes();
+    QStringList l = s.value(QStringLiteral("miracast/tvCriaFunciona")).toStringList();
+    if (!l.contains(mac.toLower())) {
+        l << mac.toLower();
+        s.setValue(QStringLiteral("miracast/tvCriaFunciona"), l);
+    }
+}
 constexpr uint kTipoWifiP2p = 30; // NM_DEVICE_TYPE_WIFI_P2P
 
 QVariant propriedade(const QString &caminho, const QString &interface, const QString &nome, const QString &servico = kNm)
@@ -173,7 +196,7 @@ ConexaoMiracast::ConexaoMiracast(QObject *parent)
     connect(&m_prazo, &QTimer::timeout, this, [this] {
         if (!m_conectada) {
             desconectar();
-            s_computadorCria[m_mac] = !s_computadorCria.value(m_mac);
+            inverterQuemCria("prazo esgotado");
             Q_EMIT falhou(frequenciaWifi() > 4000
                               ? T("A TV não entrou na conexão direta. O Wi-Fi deste computador está em 5 GHz: mude para a rede de 2,4 GHz e tente de novo.")
                               : T("A TV não aceitou a conexão Wi-Fi Direct a tempo (confirme na TV, se ela pedir)."));
@@ -306,6 +329,7 @@ void ConexaoMiracast::ativar(const QString &par)
     m_prazo.start(45000);
     m_estadoDispositivo = 0;
     m_pediuRede = false;
+    m_tvCria = false;
     m_acompanhar.start();
 }
 
@@ -334,9 +358,24 @@ void ConexaoMiracast::pedirRedeDaTv()
         {QStringLiteral("join"), false},
         {QStringLiteral("persistent"), false},
     });
-    Registro::escrever(r.type() == QDBusMessage::ErrorMessage
-                           ? QStringLiteral("Miracast: pedido para a TV criar a rede recusado: %1").arg(r.errorMessage())
-                           : QStringLiteral("Miracast: pedido para a TV criar a rede"));
+    m_tvCria = r.type() != QDBusMessage::ErrorMessage;
+    Registro::escrever(m_tvCria ? QStringLiteral("Miracast: pedido para a TV criar a rede")
+                                : QStringLiteral("Miracast: pedido para a TV criar a rede recusado: %1").arg(r.errorMessage()));
+}
+
+void ConexaoMiracast::inverterQuemCria(const char *motivo)
+{
+    const bool computador = s_computadorCria.value(m_mac);
+    if (tvCriaFunciona(m_mac)) {
+        s_computadorCria[m_mac] = false; // já funcionou com a TV criando: insiste nisso
+    } else if (!computador && frequenciaWifi() > 4000) {
+        // Em 5 GHz a TV não entra em rede nenhuma; trocar quem cria não ajuda e só
+        // deixaria a próxima tentativa (já em 2,4 GHz) no modo que cai aos 30 s.
+    } else {
+        s_computadorCria[m_mac] = !computador;
+    }
+    Registro::escrever(QStringLiteral("Miracast: %1; próxima tentativa: %2 cria a rede")
+                           .arg(QLatin1String(motivo), s_computadorCria.value(m_mac) ? QStringLiteral("o computador") : QStringLiteral("a TV")));
 }
 
 void ConexaoMiracast::aoEstado(uint estado, uint motivo)
@@ -346,6 +385,9 @@ void ConexaoMiracast::aoEstado(uint estado, uint motivo)
     if (estado == 2 && !m_conectada) {
         m_conectada = true;
         m_prazo.stop();
+        if (m_tvCria)
+            anotarTvCriaFunciona(m_mac);
+        Registro::escrever(QStringLiteral("Miracast: rede direta criada pel%1").arg(m_tvCria ? QStringLiteral("a TV") : QStringLiteral("o computador")));
         Q_EMIT conectada();
     } else if (estado >= 3) {
         const bool estava = m_conectada;
@@ -353,7 +395,7 @@ void ConexaoMiracast::aoEstado(uint estado, uint motivo)
         m_ativa.clear();
         m_prazo.stop();
         if (!estava || s_computadorCria.value(m_mac))
-            s_computadorCria[m_mac] = !s_computadorCria.value(m_mac); // não serviu: inverte na próxima
+            inverterQuemCria(estava ? "a TV saiu da rede criada pelo computador" : "a rede direta não se completou");
         if (estava)
             Q_EMIT caiu();
         else
@@ -662,9 +704,44 @@ QString SessaoWfd::urlApresentacao() const
     return QStringLiteral("rtsp://%1:%2/wfd1.0/streamid=0").arg(m_sock->localAddress().toString()).arg(m_sock->localPort());
 }
 
+/** A conexão chegou pelo enlace Wi-Fi Direct? A porta 7236 escuta em todas as interfaces
+ *  (o endereço da rede direta só existe depois que ela sobe), então sem esta checagem
+ *  qualquer computador da rede de casa poderia se passar pela TV e receber a tela. */
+static bool veioDaRedeDireta(const QTcpSocket *s)
+{
+    const QHostAddress local = s->localAddress();
+    if (local.isLoopback())
+        return qEnvironmentVariableIsSet("TRANSMITIR_TESTE_MIRACAST"); // tools/tv_miracast_simulada.py
+    QString interface;
+    for (const QNetworkInterface &i : QNetworkInterface::allInterfaces())
+        for (const QNetworkAddressEntry &e : i.addressEntries())
+            if (e.ip().isEqual(local))
+                interface = i.name();
+    if (interface.isEmpty())
+        return false;
+    if (interface.startsWith(QLatin1String("p2p-"))) // nome que o wpa_supplicant dá ao grupo
+        return true;
+    // Outros nomes: a interface de IP que o NetworkManager deu ao dispositivo Wi-Fi Direct.
+    QDBusInterface nm(kNm, kNmCaminho, kNm, QDBusConnection::systemBus());
+    QDBusReply<QList<QDBusObjectPath>> r = nm.call(QStringLiteral("GetDevices"));
+    for (const QDBusObjectPath &d : r.value())
+        if (propriedade(d.path(), QStringLiteral("org.freedesktop.NetworkManager.Device"), QStringLiteral("DeviceType")).toUInt() == kTipoWifiP2p
+            && propriedade(d.path(), QStringLiteral("org.freedesktop.NetworkManager.Device"), QStringLiteral("IpInterface")).toString() == interface)
+            return true;
+    return false;
+}
+
 void SessaoWfd::aoConectar()
 {
     QTcpSocket *s = m_servidor.nextPendingConnection();
+    if (!s)
+        return;
+    if (!veioDaRedeDireta(s)) {
+        Registro::escrever(QStringLiteral("Miracast: RTSP recusado de %1 (não veio pela rede Wi-Fi Direct)").arg(s->peerAddress().toString()));
+        s->abort();
+        s->deleteLater();
+        return;
+    }
     if (m_sock) { // só uma TV por vez
         s->close();
         s->deleteLater();
@@ -717,26 +794,39 @@ void SessaoWfd::responder(int cseq, int codigo, const QList<QPair<QByteArray, QB
 
 void SessaoWfd::lerDados()
 {
+    // Mensagens do Wi-Fi Display têm poucas centenas de bytes. Algo muito maior é lixo
+    // ou abuso: corta a conexão em vez de acumular memória ou fazer contas que estouram.
+    constexpr qsizetype kMaxMensagem = 64 * 1024;
     m_buffer.append(m_sock->readAll());
     for (;;) {
         // Corpo de um pedido que veio sem Content-Length (ex.: wfd_idr_request).
         while (m_buffer.startsWith("wfd_") || m_buffer.startsWith("\r\n")) {
-            const int nl = int(m_buffer.indexOf("\r\n"));
-            if (nl < 0)
+            const qsizetype nl = m_buffer.indexOf("\r\n");
+            if (nl < 0) {
+                if (m_buffer.size() > kMaxMensagem)
+                    return descartarConexao(QStringLiteral("linha RTSP grande demais"));
                 return;
+            }
             if (nl > 0)
                 Registro::escrever(QStringLiteral("Miracast << corpo solto: %1").arg(QString::fromLatin1(m_buffer.left(nl))));
             m_buffer.remove(0, nl + 2);
         }
-        const int fim = int(m_buffer.indexOf("\r\n\r\n"));
-        if (fim < 0)
+        const qsizetype fim = m_buffer.indexOf("\r\n\r\n");
+        if (fim < 0) {
+            if (m_buffer.size() > kMaxMensagem)
+                return descartarConexao(QStringLiteral("cabeçalho RTSP grande demais"));
             return;
+        }
         const QByteArray cab = m_buffer.left(fim);
-        int tamCorpo = 0;
+        qsizetype tamCorpo = 0;
         static const QRegularExpression reTam(QStringLiteral("(?im)^content-length:\\s*(\\d+)"));
         const auto mt = reTam.match(QString::fromLatin1(cab));
-        if (mt.hasMatch())
-            tamCorpo = mt.captured(1).toInt();
+        if (mt.hasMatch()) {
+            bool ok = false;
+            tamCorpo = mt.captured(1).toLongLong(&ok);
+            if (!ok || tamCorpo > kMaxMensagem)
+                return descartarConexao(QStringLiteral("Content-Length inválido: %1").arg(mt.captured(1).left(20)));
+        }
         if (m_buffer.size() < fim + 4 + tamCorpo)
             return;
         const QByteArray corpo = m_buffer.mid(fim + 4, tamCorpo);
@@ -748,6 +838,14 @@ void SessaoWfd::lerDados()
                                                                         QString::fromLatin1(corpo.left(600)).simplified()));
         tratarMensagem(cab, corpo);
     }
+}
+
+void SessaoWfd::descartarConexao(const QString &motivo)
+{
+    Registro::escrever(QStringLiteral("Miracast: conexão RTSP descartada (%1)").arg(motivo));
+    m_buffer.clear();
+    if (m_sock)
+        m_sock->abort(); // emite disconnected: vira "a TV fechou a conexão de controle"
 }
 
 static QMap<QString, QString> parametros(const QByteArray &corpo)

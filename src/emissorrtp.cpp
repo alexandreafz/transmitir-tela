@@ -137,6 +137,10 @@ void EmissorRtp::enviarQuadro(int fluxo, const QByteArray &dados, bool chave, qi
         f.octetosEnviados += quint32(pk.size());
     }
     m_est.quadros++;
+    f.dQuadros++;
+    f.dChaves += chave ? 1 : 0;
+    f.dBytes += quint64(dados.size());
+    f.dMaiorQuadro = qMax<quint64>(f.dMaiorQuadro, quint64(dados.size()));
 }
 
 void EmissorRtp::enfileirar(const QByteArray &pacote)
@@ -192,6 +196,7 @@ void EmissorRtp::tratarRtcp(const QByteArray &d)
             return;
         const uchar *c = b + i + 4;
         const int ct = tam - 4;
+        m_rtcpTipos[tipo * 100 + sub]++;
 
         if (tipo == 206 && ct >= 8) {
             const quint32 ssrcMidia = le32(c + 4);
@@ -201,11 +206,16 @@ void EmissorRtp::tratarRtcp(const QByteArray &d)
                     continue;
                 if (sub == 1) { // PLI
                     m_est.pedidosChave++;
+                    f.dPli++;
                     Q_EMIT pedidoQuadroChave(fi);
                 } else if (sub == 15 && ct >= 16 && le32(c + 8) == 0x43415354 /* CAST */) {
                     m_est.confirmacoes++;
                     m_est.atrasoReceptorMs = le16(c + 14);
                     const int perdas = c[13];
+                    f.dRetornos++;
+                    f.ultimoCheckpoint = c[12];
+                    for (int k = 0; k < perdas && 16 + 4 * k + 4 <= ct; ++k)
+                        (le16(c + 16 + 4 * k + 1) == 0xFFFF ? f.dPerdasQuadro : f.dPerdasPacote)++;
                     const qint64 agora = agoraUs();
                     for (int k = 0; k < perdas && 16 + 4 * k + 4 <= ct; ++k) {
                         const uchar *l = c + 16 + 4 * k;
@@ -263,4 +273,23 @@ void EmissorRtp::enviarRelatorios()
         poe32(sr, f.octetosEnviados);
         m_sock.writeDatagram(sr, m_host, m_porta);
     }
+}
+
+QString EmissorRtp::diagnostico()
+{
+    QStringList partes;
+    for (Fluxo &f : m_fluxos) {
+        partes << QStringLiteral("[%1 pt%2] enviados %3 (chave %4, %5 KB, maior %6 KB, último id %7) | TV: retornos %8, confirmou até %9, perdas quadro-inteiro %10 pacote %11, PLI %12")
+                      .arg(f.info.relogio == 90000 ? QStringLiteral("vídeo") : QStringLiteral("som"))
+                      .arg(f.info.tipoPayload)
+                      .arg(f.dQuadros).arg(f.dChaves).arg(f.dBytes / 1024).arg(f.dMaiorQuadro / 1024)
+                      .arg(f.proximoId ? int((f.proximoId - 1) & 0xFF) : -1)
+                      .arg(f.dRetornos).arg(f.ultimoCheckpoint).arg(f.dPerdasQuadro).arg(f.dPerdasPacote).arg(f.dPli);
+        f.dQuadros = f.dChaves = f.dBytes = f.dMaiorQuadro = f.dRetornos = f.dPerdasQuadro = f.dPerdasPacote = f.dPli = 0;
+    }
+    QStringList tipos;
+    for (auto it = m_rtcpTipos.cbegin(); it != m_rtcpTipos.cend(); ++it)
+        tipos << QStringLiteral("%1/%2:%3").arg(it.key() / 100).arg(it.key() % 100).arg(it.value());
+    m_rtcpTipos.clear();
+    return partes.join(QStringLiteral(" || ")) + QStringLiteral(" || RTCP recebido ") + tipos.join(QLatin1Char(' '));
 }

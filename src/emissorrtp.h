@@ -11,6 +11,7 @@
 
 #include <QElapsedTimer>
 #include <QHostAddress>
+#include <QMap>
 #include <QObject>
 #include <QTimer>
 #include <QUdpSocket>
@@ -38,6 +39,8 @@ public:
         int atrasoReceptorMs = 0;
     };
     Estatisticas estatisticas() const { return m_est; }
+    /** Por fluxo: o que saiu e o que o receptor relatou desde a última chamada (diagnóstico). */
+    QString diagnostico();
 
     /** Relógio comum (µs) para os carimbos de tempo de todos os fluxos. */
     static qint64 agoraUs();
@@ -60,6 +63,10 @@ private:
         quint32 ultimoRtp = 0;
         quint32 pacotesEnviados = 0, octetosEnviados = 0;
         bool temRtp = false;
+        // diagnóstico (zerados a cada diagnostico())
+        quint64 dQuadros = 0, dChaves = 0, dBytes = 0, dMaiorQuadro = 0;
+        quint64 dRetornos = 0, dPerdasQuadro = 0, dPerdasPacote = 0, dPli = 0;
+        int ultimoCheckpoint = -1;   // último quadro (8 bits) que o receptor diz ter completo
         std::array<QuadroEnviado, 256> historico;
     };
 
@@ -83,4 +90,5 @@ private:
     qint64 m_credito = 0;
     qint64 m_inicioUs = 0;
     Estatisticas m_est;
+    QMap<int, quint64> m_rtcpTipos; // tipos de RTCP recebidos (diagnóstico)
 };

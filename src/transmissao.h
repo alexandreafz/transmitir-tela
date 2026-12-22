@@ -105,6 +105,7 @@ private:
     QString resumoEstatisticas();
     static QString wifi();
     QSize tamanhoEspelho() const;
+    int qpsCast() const;
 
     Estado m_estado = Estado::Parada;
     Aparelho m_aparelho;
